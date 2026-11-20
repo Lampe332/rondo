@@ -58,6 +58,7 @@ Things learned while working on Lorelamp that are easy to get wrong. When you fi
 - The web UI is compiled into the EXE. Build `apps/web` (`npm run build`) before `cargo build --release -p rp-desktop`, or the EXE ships the old UI.
 - The owner uses the app while it is being built. A running `rp-desktop.exe` locks the file: ask before closing it, and close it normally, never kill it.
 - Before a build that adds a migration, back up the owner's `rp-app.db`. Shipped entries in `MIGRATIONS` are never edited, only appended.
+- Migration 21 in `crates/server/src/store/mod.rs` is an empty string on purpose. Keep it: removing it would change the migration count that every database stores in `user_version`.
 - Never start a second model server next to a running one, and never start the Vulkan backend without asking (it crashed the dev PC once). VRAM numbers come from the WDDM counters in `crates/hw`, not from llama.cpp.
 - Agent worktrees under `.claude/worktrees/` each build their own `target/` (10 to 20 GB). Remove a worktree as soon as its branch is merged.
 - Test servers for UI work run from a temp folder with their own `--data-dir`, so the owner's chats and settings stay untouched (see CLAUDE.md rule 9).

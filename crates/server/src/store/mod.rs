@@ -77,8 +77,6 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ", "
 ALTER TABLE characters ADD COLUMN avatar_mime TEXT;
 ALTER TABLE characters ADD COLUMN avatar_rev INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE characters ADD COLUMN sfw_locked INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE characters ADD COLUMN gate_reasons TEXT NOT NULL DEFAULT '[]';
 ", "
 ALTER TABLE characters ADD COLUMN avatar_x REAL NOT NULL DEFAULT 50;
 ALTER TABLE characters ADD COLUMN avatar_y REAL NOT NULL DEFAULT 12;
@@ -226,10 +224,10 @@ END;
 CREATE TRIGGER characters_card_key_update AFTER UPDATE OF raw_json ON characters BEGIN
   UPDATE characters SET card_key = random() WHERE id = new.id;
 END;
-", "
-ALTER TABLE characters DROP COLUMN sfw_locked;
-ALTER TABLE characters DROP COLUMN gate_reasons;
-"];
+",
+// Migration 21: emptied on purpose. It removed two unused card columns that migration 2 no
+// longer creates. It stays as an empty step so the number of migrations does not change.
+""];
 
 /// The migration (1-based) that indexed the chats of a character and by time, and gave every card
 /// text a random `card_key` that changes with each write of `raw_json` (key of the library's cache

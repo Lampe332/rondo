@@ -1259,27 +1259,6 @@ fn a_fresh_database_keys_every_card() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// The current schema removes two obsolete card columns without losing existing cards.
-#[test]
-fn migration_removes_unused_character_columns() {
-    let mut id = 0;
-    let dir = old_db(LIBRARY_INDEX_ADDED, |s| id = old_character(s, "Mara"));
-    let s = Store::open(&dir).unwrap();
-    assert_eq!(s.migrated(), (LIBRARY_INDEX_ADDED, schema_target()));
-    let columns: Vec<String> = s
-        .conn
-        .prepare("PRAGMA table_info(characters)")
-        .unwrap()
-        .query_map([], |r| r.get(1))
-        .unwrap()
-        .collect::<Result<_, _>>()
-        .unwrap();
-    assert!(!columns.iter().any(|name| name == "sfw_locked" || name == "gate_reasons"), "{columns:?}");
-    assert_eq!(s.character(id).unwrap().unwrap().card.name, "Mara");
-    drop(s);
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
 /// The cached library is always what the cards say now: after edits of a card, of the persona it
 /// is checked against, and of the active persona's name (the blurb's `{{user}}`).
 #[test]
