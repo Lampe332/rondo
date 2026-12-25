@@ -1,12 +1,16 @@
 // The management screen: a list beside the editor of one persona.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { download, errorText, type Persona } from "../api";
+import { keptDrafts, useKeptDrafts } from "../app/keptDrafts";
 import { t } from "../i18n";
 import { useSpot } from "../spot";
 import { Icon, Portrait } from "../ui";
 import { about, type PersonaSel } from "./common";
 import { PersonaEditor, type Draft } from "./PersonaEditor";
+
+/** Unsaved text per persona (and "new"). */
+const personaDrafts = keptDrafts<Draft>("rp-persona-draft:");
 
 type ScreenProps = {
   /** null while the library has not arrived. */
@@ -21,11 +25,23 @@ type ScreenProps = {
 };
 
 export function Personas({ personas, activeId, sel, onActivate, onChanged, onToast }: ScreenProps) {
-  // Unsaved text per persona, so a look at another one does not lose it.
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const drafts = useKeptDrafts(personaDrafts);
+  // A persona made here keeps the editor it was written in, with its picture and what was typed
+  // since. `persona` stands in until the library has it, `hop` until the address follows.
+  const [born, setBorn] = useState<Record<number, { key: string; persona: Persona | null }>>({});
+  const [hop, setHop] = useState<number | null>(null);
+  useEffect(() => {
+    if (sel !== "new") setHop(null);
+  }, [sel]);
+  useEffect(() => {
+    const here = Object.entries(born).find(([id, b]) => b.persona && personas?.some((p) => p.id === Number(id)));
+    if (here) setBorn((b) => ({ ...b, [here[0]]: { ...here[1], persona: null } }));
+  }, [born, personas]);
+  const newKey = `new-${Object.keys(born).length}`;
   useSpot(`${String(sel)}:${personas !== null}`);
-  const shownId: PersonaSel | null = sel ?? activeId;
-  const shown = shownId === "new" ? null : (personas?.find((p) => p.id === shownId) ?? null);
+  const shownId: PersonaSel | null = sel === "new" && hop !== null ? hop : (sel ?? activeId);
+  const bornHere = typeof shownId === "number" ? born[shownId] : undefined;
+  const shown = shownId === "new" ? null : (personas?.find((p) => p.id === shownId) ?? bornHere?.persona ?? null);
   const missing = personas !== null && shownId !== "new" && shownId !== null && !shown;
 
   const [exporting, setExporting] = useState(false);
@@ -40,11 +56,13 @@ export function Personas({ personas, activeId, sel, onActivate, onChanged, onToa
     }
   };
 
-  const setDraft = (key: string, d: Draft | null) =>
-    setDrafts((all) => {
-      const { [key]: _old, ...rest } = all;
-      return d ? { ...rest, [key]: d } : rest;
-    });
+  const onCreated = (p: Persona, sent: Draft) => {
+    personaDrafts.move("new", String(p.id), sent);
+    setBorn((b) => ({ ...b, [p.id]: { key: newKey, persona: p } }));
+    if (location.hash !== "#/personas/new") return; // looking at something else by now
+    setHop(p.id);
+    location.hash = `#/personas/${p.id}`;
+  };
 
   return (
     <div className="chat-main">
@@ -118,12 +136,13 @@ export function Personas({ personas, activeId, sel, onActivate, onChanged, onToa
               </div>
             ) : shownId === "new" || shown ? (
               <PersonaEditor
-                key={String(shownId)}
+                key={shownId === "new" ? newKey : (bornHere?.key ?? String(shownId))}
                 persona={shown}
                 isActive={!!shown && shown.id === activeId}
                 isLast={personas.length <= 1}
                 draft={drafts[String(shownId)]}
-                onDraft={(d) => setDraft(String(shownId), d)}
+                onDraft={(d, sent) => personaDrafts.set(String(shownId), d, sent)}
+                onCreated={onCreated}
                 onActivate={onActivate}
                 onChanged={onChanged}
                 onToast={onToast}

@@ -120,7 +120,7 @@ for (const size of SIZES) {
       await expect(page.getByRole("heading", { name: "Charaktere", level: 1 })).toBeVisible();
       await rail(page).getByRole("link", { name: "Personas" }).tap();
       await expect(page.getByRole("heading", { name: "Personas", level: 1 })).toBeVisible();
-      await rail(page).getByRole("link", { name: "Modelle" }).tap();
+      await rail(page).getByRole("link", { name: "Modelle finden" }).tap();
       await expect(page).toHaveURL(/#\/settings\/suggestions$/);
       await rail(page).getByRole("link", { name: "Einstellungen" }).tap();
       await expect(page).toHaveURL(/#\/settings$/);
@@ -150,14 +150,17 @@ for (const size of SIZES) {
       await expect(page.getByRole("dialog")).toBeHidden();
       // The last chats are the figures' pictures; the open one is marked.
       const mara = await firstChat("Mara Voss");
-      await rail(page).getByRole("link", { name: "Chat mit Mara Voss" }).tap();
-      await expect(page).toHaveURL(new RegExp(`#/chat/${mara.chat}$`));
-      await expect(rail(page).getByRole("link", { name: "Chat mit Mara Voss" })).toHaveAttribute("aria-current", "page");
+      // (With little height the destinations take the whole rail; the start page has the last chats.)
+      if (size.height > 900) {
+        await rail(page).getByRole("link", { name: "Chat mit Mara Voss" }).tap();
+        await expect(page).toHaveURL(new RegExp(`#/chat/${mara.chat}$`));
+        await expect(rail(page).getByRole("link", { name: "Chat mit Mara Voss" })).toHaveAttribute("aria-current", "page");
+      } else await expect(rail(page).getByRole("link", { name: "Chat mit Mara Voss" })).toHaveCount(0);
       // Who you play as: the picture at the foot opens the personas.
       await rail(page).getByRole("button", { name: "Persona wechseln" }).tap();
       await expect(page.getByRole("menu", { name: "Persona wechseln" })).toBeVisible();
       await page.keyboard.press("Escape");
-      await rail(page).getByRole("link", { name: "Lorelamp, zum Start" }).tap();
+      await rail(page).getByRole("link", { name: "Lampion, zum Start" }).tap();
       await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
     });
 
@@ -448,7 +451,8 @@ for (const size of SIZES) {
       await page.setViewportSize({ width: size.width, height: Math.round(size.height * 0.58) });
       await shot("chat-tastatur");
       await page.setViewportSize(size);
-      await page.getByRole("button", { name: "Aussehen dieses Chats" }).first().tap();
+      await page.locator(".cv-panel-btn").tap();
+      await page.locator("#cv-tab-look").tap();
       await shot("chat-aussehen");
       await open(`/chat/${mara.chat}`);
       await shot("chat-ohne-bild");

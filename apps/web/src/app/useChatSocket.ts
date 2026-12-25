@@ -5,11 +5,14 @@ import { keysUnder, t } from "../i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ERROR_TEXT, token, wsUrl, type Msg, type ServerEvent, type Timings } from "../api";
 import type { ChatState } from "../Chat";
+import { dropSent, giveBack, heldSent, holdSent } from "../chat/draft";
 import { tellLookChanged } from "../chat/look";
 import { tellGeneralChanged } from "../general/store";
 import { forwardImportEvent } from "../import/job";
 import { logEvent } from "../log";
-import { applyDownloadEvent, tellCatalogNews } from "../models/store";
+import { tellLoreChanged } from "../lore/api";
+import { tellMemory } from "../memory/store";
+import { applyDownloadEvent, reloadDownloads, tellCatalogNews } from "../models/store";
 import { answerReady } from "../notify";
 import { tokenBuffer } from "../tokens";
 import { forwardBench } from "./benchEvents";
@@ -51,6 +54,8 @@ export function useChatSocket(chatId: number | null, loadLibrary: () => Promise<
   const ws = useRef<WebSocket | null>(null);
   const current = useRef(chatId); // for the socket handlers, which outlive a render
   const name = useRef<string | null>(null); // the character of the chat on screen
+  // The message on its way. `asked`: its chat's history was asked for since, which settles it.
+  const flight = useRef<{ chatId: number; asked: boolean } | null>(null);
 
   // Streamed text is drawn at most once per frame (see tokens.ts).
   const [tokens] = useState(() =>
@@ -61,14 +66,26 @@ export function useChatSocket(chatId: number | null, loadLibrary: () => Promise<
 
   const onEvent = useCallback(
     (ev: ServerEvent) => {
+      /** Did the message on its way arrive? `sure`: if it is not among these, it never will. */
+      const settle = (id: number, messages: Msg[], sure: boolean) => {
+        const sent = heldSent(id);
+        if (!sent) return;
+        if (messages.some((m) => m.role === "user" && m.id > sent.after && m.content.trim() === sent.text)) dropSent(id);
+        else if (sure) giveBack(id);
+        else return;
+        if (flight.current?.chatId === id) flight.current = null;
+      };
       // How chats look changed (on this or another device): the open chat and the settings tab read it again.
       if ((ev as { type: string }).type === "look") return tellLookChanged();
+      // A chat's summary, facts or stage note changed (on any device, or the model wrote them).
+      if ((ev as { type: string }).type === "memory") return tellMemory(ev);
       // The general settings changed (on this or another device).
       if ((ev as { type: string }).type === "general") return tellGeneralChanged();
       const here = "chat_id" in ev && ev.chat_id === current.current;
       if (ev.type !== "token") tokens.flush(); // text still waiting comes first
       switch (ev.type) {
         case "history":
+          settle(ev.chat_id, ev.messages, flight.current?.chatId !== ev.chat_id || flight.current.asked);
           setBusy(ev.busy);
           if (here) {
             // The last reply is written again or on: an older hint is over.
@@ -80,18 +97,20 @@ export function useChatSocket(chatId: number | null, loadLibrary: () => Promise<
               character: ev.character,
               messages: ev.messages,
               generating: ev.generating,
+              group: ev.group ?? null,
               prior: priorText(old, ev.chat_id, ev.generating, ev.messages),
             }));
           }
           break;
         case "message":
+          settle(ev.chat_id, [ev.message], false);
           if (here) setChat((c) => c && { ...c, messages: [...c.messages, ev.message] });
           break;
         case "assistant_start":
           setBusy(true);
           if (here) {
             setNotice("");
-            setChat((c) => c && { ...c, generating: ev.id, messages: [...c.messages, { id: ev.id, role: "assistant", content: "", at: Math.floor(Date.now() / 1000) }] });
+            setChat((c) => c && { ...c, generating: ev.id, messages: [...c.messages, { id: ev.id, role: "assistant", content: "", at: Math.floor(Date.now() / 1000), character_id: ev.character_id }] });
           }
           break;
         case "token":
@@ -103,7 +122,7 @@ export function useChatSocket(chatId: number | null, loadLibrary: () => Promise<
           void loadChats(); // message counts and "last used" changed, nothing else
           if (!ev.removed && !ev.stopped && ev.kept !== false) answerReady(ev.chat_id, here ? name.current : null);
           if (!here) break;
-          if ((ev.removed || ev.kept === false) && ev.error) setNotice(codeText(ev.error) ?? ERROR_TEXT[ev.error] ?? t("shell.toast.noReply", { error: ev.error }));
+          if (ev.error) setNotice(ev.removed || ev.kept === false ? (codeText(ev.error) ?? ERROR_TEXT[ev.error] ?? t("shell.toast.noReply", { error: ev.error })) : t("chat.write.cut_short"));
           // A reply written again or on: the chat's history follows and holds what it is now.
           if (ev.mode === "variant" || ev.mode === "continue") {
             setChat((c) => c && { ...c, generating: null });
@@ -146,8 +165,16 @@ export function useChatSocket(chatId: number | null, loadLibrary: () => Promise<
         case "catalog":
           tellCatalogNews();
           break;
+        case "lorebooks":
+          tellLoreChanged();
+          break;
         case "notice":
           logEvent("warn", "chat", `Hinweis vom Server: ${ev.code}`, { chat_id: current.current ?? undefined });
+          // Refused: the text goes back into the field (these two may also answer a history asked for since).
+          if (flight.current && !(flight.current.asked && (ev.code === "chat_missing" || ev.code === "storage"))) {
+            giveBack(flight.current.chatId);
+            flight.current = null;
+          }
           if (ev.code === "chat_missing") {
             onToast(ERROR_TEXT.chat_missing);
             location.hash = "#/";
@@ -171,10 +198,17 @@ export function useChatSocket(chatId: number | null, loadLibrary: () => Promise<
       s.onopen = () => {
         if (lostAt === null) logEvent("info", "ws", "Verbindung zur App hergestellt");
         else logEvent("info", "ws", "Verbindung wiederhergestellt", { data: { attempts, offline_ms: Date.now() - lostAt } });
+        // Events sent while the connection was down are gone: read again what only they keep current.
+        if (lostAt !== null) {
+          reloadDownloads();
+          tellGeneralChanged();
+          tellLookChanged();
+        }
         attempts = 0;
         lostAt = null;
         setOnline(true);
         void loadLibrary();
+        if (flight.current) flight.current.asked = true;
         if (current.current !== null) s.send(JSON.stringify({ type: "open", chat_id: current.current }));
       };
       s.onmessage = (e) => onEvent(JSON.parse(e.data as string) as ServerEvent);
@@ -203,6 +237,7 @@ export function useChatSocket(chatId: number | null, loadLibrary: () => Promise<
     setChat(null);
     setNotice("");
     if (chatId !== null && ws.current?.readyState === WebSocket.OPEN) {
+      if (flight.current) flight.current.asked = true;
       ws.current.send(JSON.stringify({ type: "open", chat_id: chatId }));
     }
   }, [chatId]);
@@ -211,5 +246,16 @@ export function useChatSocket(chatId: number | null, loadLibrary: () => Promise<
   const isOpen = () => ws.current?.readyState === WebSocket.OPEN;
   const send = (msg: object) => ws.current?.send(JSON.stringify(msg));
 
-  return { online, busy, chat, setChat, notice, last, isOpen, send };
+  /** Sends a message and keeps its text until the chat holds it. False: it did not go out (no
+   *  connection, or the message before is still on its way), so the field keeps it. */
+  const sendText = (id: number, text: string): boolean => {
+    if (!isOpen() || flight.current?.chatId === id) return false;
+    const after = chat?.chatId === id ? chat.messages.reduce((n, m) => Math.max(n, m.id), 0) : 0;
+    holdSent(id, { text, after });
+    flight.current = { chatId: id, asked: false };
+    send({ type: "send", chat_id: id, text });
+    return true;
+  };
+
+  return { online, busy, chat, setChat, notice, last, isOpen, send, sendText };
 }

@@ -10,7 +10,7 @@ import {
   errorText,
   postJson,
   snippet,
-  tzOffset,
+  tzOffset, tzShifts,
   when,
   type Card,
   type Character,
@@ -28,6 +28,7 @@ import type { Picked } from "./image";
 import { PictureField } from "./PictureField";
 import { UserFit } from "./UserFit";
 import { hueStyle, Icon, Portrait, type IconName } from "./ui";
+import { VoiceFields } from "./voice/VoiceFields";
 
 export { CharTools, ChatCardExport } from "./CardExport";
 
@@ -170,10 +171,15 @@ export function CharChats({ character, rev, onNew, onRename, onDelete }: ChatsPr
                       <span className="hide-sm">{t("cards.pick")}</span>
                     </button>
                   )}
-                  <button className="btn primary" onClick={() => void create()} disabled={creating}>
+                  <button className={`btn${chats?.length ? "" : " primary"}`} onClick={() => void create()} disabled={creating}>
                     <Icon name="plus" small />
                     {t("cards.newChat")}
                   </button>
+                  {chats && chats.length > 0 && (
+                    <a className="btn primary" href={`#/chat/${chats.reduce((a, b) => (b.updated_at > a.updated_at ? b : a)).id}`}>
+                      {t("system.hub.goOn")}
+                    </a>
+                  )}
                 </>
               )}
             </div>
@@ -570,11 +576,11 @@ function ExportDialog({ character, chats, zip, onClose, onDone }: ExportProps) {
       if (zip) {
         await download(
           "/chats/export",
-          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: chats.map((c) => c.id), format, tz: tzOffset() }) },
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: chats.map((c) => c.id), format, tz: tzOffset(), shifts: tzShifts() }) },
           `Chats - ${day}.zip`,
         );
       } else {
-        await download(`/chats/${chats[0].id}/export?format=${format}&tz=${tzOffset()}`, {}, `${character.name} - ${day}.${format}`);
+        await download(`/chats/${chats[0].id}/export?format=${format}&tz=${tzOffset()}&shifts=${tzShifts()}`, {}, `${character.name} - ${day}.${format}`);
       }
       onDone();
     } catch (e) {
@@ -715,7 +721,8 @@ type SettingsProps = {
   rev?: unknown;
   /** Unsaved edits; they live in the app so a look at another tab does not lose them. */
   draft: Card | undefined;
-  onDraft: (card: Card | null) => void;
+  /** `sent`: drop the draft only while it still is this one. */
+  onDraft: (card: Card | null, sent?: Card) => void;
   onLoaded: (info: CharInfo) => void;
   onDelete: (info: CharInfo) => void;
   onMissing: () => void;
@@ -751,6 +758,7 @@ export function CharSettings({ source, personas, defaultPersonaId = null, live, 
         if (stale) return;
         setSaved(c);
         onLoaded(c.info);
+        onDraft(null, c.card); // a kept draft that was saved after all
       })
       .catch((e) => {
         if (stale) return;
@@ -790,9 +798,9 @@ export function CharSettings({ source, personas, defaultPersonaId = null, live, 
   }
 
   const info = saved.info;
-  const card = draft ?? saved.card;
+  const card = draft ? { ...saved.card, ...draft } : saved.card;
   const shownPos = pos ?? info.avatar_pos;
-  const textDirty = !!draft && !same(draft, saved.card);
+  const textDirty = !!draft && !same(card, saved.card);
   const posDirty = !!pos && !samePos(pos, info.avatar_pos);
   const shownTagline = tagline ?? info.tagline ?? "";
   const taglineDirty = !forChat && tagline !== null && tagline.trim() !== (info.tagline ?? "");
@@ -800,7 +808,7 @@ export function CharSettings({ source, personas, defaultPersonaId = null, live, 
   const edit = (patch: Partial<Card>) => {
     const next = { ...card, ...patch };
     onDraft(same(next, saved.card) ? null : next);
-    setState("idle");
+    setState((s) => (s === "saving" ? s : "idle"));
   };
   const discard = () => {
     onDraft(null);
@@ -827,21 +835,22 @@ export function CharSettings({ source, personas, defaultPersonaId = null, live, 
       setState("idle");
     }
   };
+  // What is typed or picked while it saves is not part of it and stays.
   const save = () =>
     run(async () => {
       // The short text goes with the card (an empty one = automatic again).
       if (textDirty || taglineDirty) await postJson(path, taglineDirty ? { ...card, tagline: (tagline ?? "").trim() || null } : card, "PUT");
-      setTagline(null);
+      setTagline((v) => (v === tagline ? null : v));
       if (!forChat) {
         const base = `/characters/${source.id}`;
         if (picked) await api(`${base}/avatar`, { method: "PUT", body: picked.file });
         else if (resetPicture) await api(`${base}/avatar`, { method: "DELETE" });
         if (posDirty) await postJson(`${base}/avatar-position`, { x: shownPos[0], y: shownPos[1] }, "PUT");
       }
-      onDraft(null);
-      setPicked(null);
-      setResetPicture(false);
-      setPos(null);
+      onDraft(null, draft ?? saved.card);
+      setPicked((v) => (v === picked ? null : v));
+      setResetPicture((v) => (v === resetPicture ? false : v));
+      setPos((v) => (v === pos ? null : v));
       setRemoved(null);
     });
   /** The chat goes back to the character's card; the removed version can be restored once. */
@@ -1028,6 +1037,18 @@ export function CharSettings({ source, personas, defaultPersonaId = null, live, 
             </div>
           </section>
         ))}
+
+        {!forChat && (
+          <section className="set-row" data-spot="char-voice">
+            <div className="set-label">
+              <h2>{t("voice.section.figure")}</h2>
+              <p>{t("voice.section.figure.text")}</p>
+            </div>
+            <div className="set-panel">
+              <VoiceFields characterId={info.id} name={info.name} />
+            </div>
+          </section>
+        )}
 
         {!forChat && (
           <section className="set-row">

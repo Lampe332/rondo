@@ -379,6 +379,13 @@ export function Palette({ commands, initial, onClose }: { commands: Command[]; i
     window.addEventListener("popstate", gone);
     return () => window.removeEventListener("popstate", gone);
   }, [stepped, onClose]);
+  // On the desk another page can open under the window too (the mouse's back button). It takes the
+  // focus with it, and Escape would no longer reach the field: the window closes instead.
+  useEffect(() => {
+    if (stepped) return;
+    window.addEventListener("hashchange", onClose);
+    return () => window.removeEventListener("hashchange", onClose);
+  }, [stepped, onClose]);
   const close = (then?: () => void) => {
     if (leaving.current) return;
     if (stepped && history.state?.cmdStep) {

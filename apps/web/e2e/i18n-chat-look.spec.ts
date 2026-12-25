@@ -21,9 +21,10 @@ const OWN = [".prose", "textarea"];
 
 async function look(page: Page) {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.locator(".cv-look-btn:visible, .cv-look-box:visible").first().click();
+  await page.locator(".cv-panel-btn:visible, .cv-panel-box:visible").first().click();
   const panel = page.locator(".cv-panel");
   await expect(panel).toBeVisible();
+  await panel.locator("#cv-tab-look").click();
   return panel.locator(".cv-panel-body");
 }
 

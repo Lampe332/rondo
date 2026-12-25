@@ -12,6 +12,9 @@ pub struct Timings {
     pub processed: u64,
     pub cached: u64,
     pub predicted: u64,
+    /// The model that wrote the reply; missing in replies from before it was noted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -23,6 +26,8 @@ pub struct Msg {
     pub timings: Option<Timings>,
     /// The persona the user wrote this message as (user messages since persona binding; else null).
     pub persona_id: Option<i64>,
+    /// The figure that wrote a reply of a group chat; null = the chat's only figure, or the user.
+    pub character_id: Option<i64>,
     /// All variants of a reply (`content` is the one at `swipe_id`); left out when there is one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub swipes: Option<Vec<String>>,
@@ -44,7 +49,7 @@ fn read_swipes(json: Option<String>, id: Option<i64>) -> (Option<Vec<String>>, O
 impl Store {
     pub fn messages(&self, chat_id: i64) -> Res<Vec<Msg>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, role, content, timings, persona_id, swipes, swipe_id, created_at FROM messages WHERE chat_id = ?1 AND deleted_at IS NULL ORDER BY id",
+            "SELECT id, role, content, timings, persona_id, swipes, swipe_id, created_at, character_id FROM messages WHERE chat_id = ?1 AND deleted_at IS NULL ORDER BY id",
         )?;
         let rows = stmt.query_map(params![chat_id], |r| {
             let timings: Option<String> = r.get(3)?;
@@ -55,6 +60,7 @@ impl Store {
                 content: r.get(2)?,
                 timings: timings.and_then(|t| serde_json::from_str(&t).ok()),
                 persona_id: r.get(4)?,
+                character_id: r.get(8)?,
                 swipes,
                 swipe_id,
                 at: r.get(7)?,
@@ -67,36 +73,45 @@ impl Store {
     /// persona they were written as (None when it is gone or was never recorded).
     pub fn export_lines(&self, chat_id: i64) -> Res<Vec<crate::export::Line>> {
         let mut stmt = self.conn.prepare(
-            "SELECT m.role, m.content, m.created_at, p.name FROM messages m LEFT JOIN personas p ON p.id = m.persona_id
+            "SELECT m.role, m.content, m.created_at, p.name, COALESCE(c.name, g.name)
+             FROM messages m LEFT JOIN personas p ON p.id = m.persona_id
+             LEFT JOIN chat_members g ON g.chat_id = m.chat_id AND g.character_id = m.character_id
+             LEFT JOIN characters c ON c.id = g.character_id
              WHERE m.chat_id = ?1 AND m.deleted_at IS NULL ORDER BY m.id",
         )?;
         let rows = stmt.query_map(params![chat_id], |r| {
             let is_user = r.get::<_, String>(0)? == "user";
-            Ok(crate::export::Line { is_user, text: r.get(1)?, sent: r.get(2)?, name: if is_user { r.get(3)? } else { None } })
+            Ok(crate::export::Line { is_user, text: r.get(1)?, sent: r.get(2)?, name: r.get(if is_user { 3 } else { 4 })? })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// Adds a message at the end. The story goes on from here, so a rewind can no longer be undone.
     pub fn add_message(&mut self, chat_id: i64, role: &str, content: &str) -> Res<Msg> {
-        self.insert_message(chat_id, role, content, None)
+        self.insert_message(chat_id, role, content, None, None)
+    }
+
+    /// The empty message a figure writes into; `character_id` None in a chat with one figure.
+    pub fn add_reply(&mut self, chat_id: i64, character_id: Option<i64>) -> Res<Msg> {
+        self.insert_message(chat_id, "assistant", "", None, character_id)
     }
 
     /// Adds the user's message, written as this persona.
     pub fn add_user_message(&mut self, chat_id: i64, content: &str, persona_id: i64) -> Res<Msg> {
-        self.insert_message(chat_id, "user", content, Some(persona_id))
+        self.insert_message(chat_id, "user", content, Some(persona_id), None)
     }
 
-    fn insert_message(&mut self, chat_id: i64, role: &str, content: &str, persona_id: Option<i64>) -> Res<Msg> {
+    fn insert_message(&mut self, chat_id: i64, role: &str, content: &str, persona_id: Option<i64>, character_id: Option<i64>) -> Res<Msg> {
         let t = now();
         self.conn.execute("DELETE FROM messages WHERE chat_id = ?1 AND deleted_at IS NOT NULL", params![chat_id])?;
+        super::memory::forget_gone(&self.conn)?;
         self.conn.execute(
-            "INSERT INTO messages (chat_id, role, content, created_at, persona_id) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![chat_id, role, content, t, persona_id],
+            "INSERT INTO messages (chat_id, role, content, created_at, persona_id, character_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![chat_id, role, content, t, persona_id, character_id],
         )?;
         let id = self.conn.last_insert_rowid();
         self.conn.execute("UPDATE chats SET updated_at = ?2 WHERE id = ?1", params![chat_id, t])?;
-        Ok(Msg { id, role: role.into(), content: content.into(), timings: None, persona_id, swipes: None, swipe_id: None, at: t })
+        Ok(Msg { id, role: role.into(), content: content.into(), timings: None, persona_id, character_id, swipes: None, swipe_id: None, at: t })
     }
 
     pub fn finish_message(&mut self, id: i64, content: &str, timings: Option<&Timings>) -> Res<()> {
@@ -172,6 +187,7 @@ impl Store {
         let t = now();
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM messages WHERE chat_id = ?1 AND deleted_at IS NOT NULL", params![chat_id])?;
+        super::memory::forget_gone(&tx)?;
         let n = tx.execute("UPDATE messages SET deleted_at = ?3 WHERE chat_id = ?1 AND id >= ?2", params![chat_id, from_id, t])?;
         tx.execute("UPDATE chats SET updated_at = ?2 WHERE id = ?1", params![chat_id, t])?;
         tx.commit()?;

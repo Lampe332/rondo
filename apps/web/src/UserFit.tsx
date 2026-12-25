@@ -151,6 +151,7 @@ export function UserFit({ character, personas, activeId, rev }: Props) {
   const [pick, setPick] = useState<number | null>(null);
   const [check, setCheck] = useState<UserCheck | null>(null);
   const [error, setError] = useState("");
+  const [tries, setTries] = useState(0);
   const [pending, setPending] = useState<{ p: Priority | null } | null>(null);
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [saveError, setSaveError] = useState("");
@@ -172,7 +173,7 @@ export function UserFit({ character, personas, activeId, rev }: Props) {
     return () => {
       stale = true;
     };
-  }, [id, pick, rev]);
+  }, [id, pick, rev, tries]);
 
   // The library has caught up with the choice.
   const saved = character.user_priority;
@@ -208,12 +209,21 @@ export function UserFit({ character, personas, activeId, rev }: Props) {
     </div>
   );
 
+  const notLoaded = error && (
+    <p className="bad" role="alert">
+      {t("cards.fit.loadFailed", { error })}{" "}
+      <button type="button" className="btn sm ghost" onClick={() => setTries((n) => n + 1)}>
+        {t("system.retry")}
+      </button>
+    </p>
+  );
+
   if (!check) {
     return (
       <section className="set-row" data-spot="user-fit">
         {label}
         <div className="set-panel" aria-busy={!error}>
-          {error ? <p className="help bad">{t("cards.fit.loadFailed", { error })}</p> : <span className="bar-ph" />}
+          {notLoaded || <span className="bar-ph" />}
         </div>
       </section>
     );
@@ -307,6 +317,7 @@ export function UserFit({ character, personas, activeId, rev }: Props) {
                 );
               })}
             </div>
+            {notLoaded}
           </div>
         </div>
 

@@ -1,0 +1,329 @@
+/* Memory panel, stage note, and what opens above the message field. Prefix mm-. */
+
+.mm-panel:focus {
+  outline: none;
+}
+
+.mm-loading,
+.mm-confirm,
+.mm-refusal {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.mm-loading {
+  justify-items: stretch;
+}
+.mm-refusal p,
+.mm-confirm p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.mm-summary,
+.mm-empty {
+  margin: 0;
+  max-width: 68ch;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.mm-summary {
+  color: var(--story);
+  white-space: pre-line;
+}
+.mm-empty {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.mm-grow {
+  width: 100%;
+  field-sizing: content;
+  min-height: 64px;
+  max-height: 40vh;
+  resize: vertical;
+}
+.mm-summary-edit {
+  min-height: 180px;
+}
+.mm-note {
+  min-height: 84px;
+}
+
+.mm-writing {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.mm-writing .btn {
+  margin-left: auto;
+}
+
+.mm-factlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+}
+.mm-fact {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+.mm-fact:last-child {
+  border-bottom: 1px solid var(--border);
+}
+.mm-fact-text {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 6px 6px 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.mm-fact-edit {
+  display: grid;
+  gap: 10px;
+  padding: 12px 0;
+}
+.mm-gone {
+  margin: 0;
+  display: flex;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.mm-add {
+  display: flex;
+  gap: 8px;
+}
+.mm-add .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.mm-examples {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.mm-example {
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+.mm-example:hover:not(:disabled) {
+  background: var(--raised);
+}
+.mm-example:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+.mm-status {
+  margin: 0;
+  min-height: 1.4em;
+}
+
+/* the chat's bar */
+.mm-dropped {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--field-line);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.mm-dropped:hover {
+  color: var(--text);
+}
+
+/* On a phone the bar has room for one word only. */
+.mm-dropped-short {
+  display: none;
+}
+
+/* same size as its neighbours in the message field */
+.box .mm-ask {
+  width: 42px;
+  height: 42px;
+  color: var(--faint);
+}
+.box .mm-ask:hover:not(:disabled),
+.box .mm-ask[aria-expanded="true"] {
+  color: var(--text);
+}
+.mm-tray .input,
+.mm-add .input {
+  text-overflow: ellipsis;
+}
+
+/* above the message field */
+.mm-tray {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  animation: mm-in 0.18s var(--ease-out);
+}
+@keyframes mm-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.mm-tray-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mm-tray-head .input {
+  flex: 1;
+  min-width: 0;
+}
+.mm-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+}
+.mm-card {
+  min-width: 0;
+  max-height: 16em;
+  padding: 10px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+button.mm-card {
+  display: flex;
+  align-items: flex-start;
+}
+button.mm-card:hover {
+  background: var(--active);
+  border-color: var(--control);
+}
+button.mm-card:active {
+  transform: scale(0.99);
+}
+.mm-card-ph {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-height: 68px;
+  cursor: default;
+}
+.mm-remember {
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.mm-remember .textarea {
+  color: var(--text);
+}
+.mm-end {
+  justify-content: flex-end;
+}
+.mm-saved {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.mm-saved .btn {
+  margin-left: auto;
+}
+.mm-saved .ic {
+  color: var(--positive);
+}
+
+/* fingers */
+@media (pointer: coarse) {
+  .mm-tray .btn,
+  .mm-tray .input,
+  .mm-tray .icon-btn,
+  .mm-panel .btn,
+  .mm-panel .input,
+  .mm-example {
+    min-height: 44px;
+  }
+  .mm-tray .icon-btn,
+  .mm-fact .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .mm-fact-text {
+    padding-block: 11px;
+  }
+}
+
+/* Room for a finger; the row above keeps its height. */
+@media (max-width: 767px), (pointer: coarse) {
+  .mm-dropped,
+  .chat-bar .t > span:has(.mm-dropped) {
+    padding-block: 12px;
+    margin-block: -12px;
+  }
+}
+
+@media (max-width: 767px) {
+  .chat-bar .ctx-inline:has(+ .mm-dropped) {
+    display: none;
+  }
+  .mm-dropped-long {
+    display: none;
+  }
+  .mm-dropped-short {
+    display: inline;
+  }
+  .box .mm-ask {
+    width: 44px;
+    height: 44px;
+  }
+  .mm-roll-text {
+    display: none;
+  }
+  .mm-tray {
+    max-height: 52dvh;
+    overflow-y: auto;
+  }
+  .mm-cards {
+    grid-template-columns: 1fr;
+  }
+  .mm-card {
+    max-height: 7.8em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mm-tray {
+    animation: none;
+  }
+}

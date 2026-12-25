@@ -341,12 +341,18 @@ async fn ok_instead_of_partial_starts_over() {
     let (base, s) = start().await;
     let t = Tmp::new();
     let dest = t.0.join("m.gguf");
-    std::fs::write(part_of(&dest), vec![0xEE; 5000]).unwrap();
-    download_file(&http_client(), &format!("{base}/norange/m.gguf"), &dest, &expected(&s), fast(), &CancellationToken::new(), |_| {})
+    // More than the first chunks of the answer bring: the speed counts from zero again.
+    let part = s.data.len() - 1;
+    std::fs::write(part_of(&dest), vec![0xEE; part]).unwrap();
+    let mut speeds = vec![];
+    download_file(&http_client(), &format!("{base}/norange/m.gguf"), &dest, &expected(&s), fast(), &CancellationToken::new(), |p| speeds.push(p))
         .await
         .unwrap();
+    let last = speeds.last().unwrap();
+    assert!(speeds.iter().all(|p| (0.0..1e12).contains(&p.bytes_per_sec)), "{speeds:?}");
+    assert!(last.bytes_per_sec > 1000.0, "everything was loaded, not one byte: {last:?}");
     assert_eq!(std::fs::read(&dest).unwrap(), *s.data);
-    assert_eq!(s.hits.lock().unwrap()[0].range.as_deref(), Some("bytes=5000-"));
+    assert_eq!(s.hits.lock().unwrap()[0].range, Some(format!("bytes={part}-")));
 }
 
 #[tokio::test]

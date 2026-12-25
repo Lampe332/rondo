@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError, errorText, postJson, type ActivateAnswer, type LocalModels, type Profile } from "../api";
 import { tellModelNews } from "../app/engineEvents";
 import { t } from "../i18n";
+import { onOtherDevice } from "../phone/shell";
 import { Icon } from "../ui";
 import { downloadOf, errorOf, gb, size, startDownload, TIER_NAME, useDownloads } from "./store";
 import type { CatalogModel, CatalogQuant, Placement, Tier } from "./types";
@@ -119,9 +120,13 @@ function UseButton({ m, tier, q, small }: { m: CatalogModel; tier: Tier; q: Cata
           <Icon name="check" small />
           {t("models.installed")}
         </span>
-        <button type="button" className={`btn${small ? " sm" : ""}`} disabled={busy} onClick={() => void go()} aria-label={t("models.use.aria", { name: m.name, tier: TIER_NAME[tier] })}>
-          {t("models.use")}
-        </button>
+        {onOtherDevice ? (
+          <span className="help">{t("models.use.onPc")}</span>
+        ) : (
+          <button type="button" className={`btn${small ? " sm" : ""}`} disabled={busy} onClick={() => void go()} aria-label={t("models.use.aria", { name: m.name, tier: TIER_NAME[tier] })}>
+            {t("models.use")}
+          </button>
+        )}
       </span>
       {note && (
         <span className={note.bad ? "bad" : "sug-note"} role="status">
@@ -170,6 +175,7 @@ export function GetButton({ m, tier, q, small }: { m: CatalogModel; tier: Tier; 
   }
   if (m.gated) return <span className="help">{t("models.get.gated")}</span>;
   if (q.missing) return <span className="help">{t("models.get.missing")}</span>;
+  if (onOtherDevice) return <span className="help">{t("models.get.onPc")}</span>;
   const start = async () => {
     setBusy(true);
     setError("");

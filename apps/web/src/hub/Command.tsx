@@ -3,6 +3,7 @@
 import { chatName, when, type CharInfo } from "../api";
 import { t } from "../i18n";
 import { CommandField } from "../Palette";
+import { RecentFace } from "../group/Faces";
 import { hueStyle, Icon, Portrait } from "../ui";
 import {
   AddCard,
@@ -15,11 +16,10 @@ import {
   FigTags,
   LeadActions,
   quote,
-  SOON,
   who,
   type ViewProps,
 } from "./blocks";
-import { FirstSteps, Fresh, LayoutSwitch, SoonLine, Star } from "./extras";
+import { FirstSteps, Fresh, GroupLink, HomeFoot, LayoutSwitch, Star } from "./extras";
 
 const CMD_ROWS = 6; // chats under the lead
 const CMD_FIGS = 6; // figure rows
@@ -56,7 +56,8 @@ export function CommandCenter({ data, notes, engine, layout, commands, onPalette
   const { characters, recent, lead, byUse, fresh, timings } = data;
   const rows = recent.slice(1, 1 + CMD_ROWS);
   const figs = byUse.slice(0, CMD_FIGS);
-  const leadChats = lead ? (characters.find((c) => c.id === lead.chat.character_id)?.chats ?? 0) : 0;
+  // A group is not one of a figure's chats, so it is not counted among them.
+  const leadChats = lead && !lead.group ? (characters.find((c) => c.id === lead.chat.character_id)?.chats ?? 0) : 0;
   return (
     <div className="view">
       <div className="home">
@@ -77,6 +78,7 @@ export function CommandCenter({ data, notes, engine, layout, commands, onPalette
                 <Icon name="plus" small />
                 {t("system.hub.newChat")}
               </button>
+              <GroupLink characters={characters} className="chip" />
               <button type="button" className="chip" onClick={onImport}>
                 <Icon name="upload" small />
                 {t("system.hub.import")}
@@ -120,7 +122,7 @@ export function CommandCenter({ data, notes, engine, layout, commands, onPalette
                 <div className="cmd-panel">
                   <div className="cmd-lead" style={hueStyle(lead.name)}>
                     <a className="cmd-lead-pic" href={`#/chat/${lead.chat.id}`} tabIndex={-1} aria-hidden="true" data-log-label="Weiterschreiben">
-                      <Portrait who={who(lead)} className="pic" />
+                      <RecentFace who={who(lead)} className="pic" />
                     </a>
                     <div className="cmd-lead-text">
                       <span className="cl-head">
@@ -164,7 +166,7 @@ export function CommandCenter({ data, notes, engine, layout, commands, onPalette
             </section>
           </div>
         )}
-        <SoonLine items={SOON} />
+        <HomeFoot />
       </div>
       </div>
     </div>

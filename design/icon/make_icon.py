@@ -1,28 +1,28 @@
-"""Renders every Lorelamp icon from the masters in design/icon/.
+"""Renders every Lampion icon from the drawings in design/icon/.
 
 Run from anywhere: python design/icon/make_icon.py [--web]
-Needs Pillow and Node with the dev dependencies of apps/desktop (`npm ci` there; the Tauri CLI makes the
-desktop set and rasterises the small SVG with resvg).
+Needs Pillow and Node with the dev dependencies of apps/desktop (`npm ci` there): the Tauri CLI makes the
+desktop set and rasterises the SVGs with resvg.
 
-The masters: build_icon.py draws the three PNGs, lorelamp-icon-small.svg is drawn by hand.
-- lorelamp-icon.png             the app icon, 1024 px: a flame with an open book in it on a rounded indigo
-                                tile, corners transparent
-- lorelamp-icon-foreground.png  the flame and the book with their glow, inside Android's 66 dp safe circle
-- lorelamp-icon-background.png  the indigo field to the edges
-- lorelamp-icon-small.svg       the reduced cut for 16-32 px: bigger flame and book, no glow
+The drawings, all 1024 units: a glowing paper lantern whose lowest strip runs into the tail of a speech
+bubble, on a petrol tile.
+- lampion.svg                  the app icon, for 96 px and more: rounded tile, corners transparent
+- lampion-48, -32, -24, -16    the same lantern with fewer and thicker lines, one cut per size (see cut())
+- lampion-full-bleed.svg       the field to the edges (Apple's touch icon, the phone rounds it)
+- lampion-maskable.svg         full bleed with the lantern inside the circle every mask keeps
+- android-foreground, -background, -monochrome.svg   the layers of the adaptive icon (108 dp canvas)
+- lampion-mono, -mono-white    one colour, for print and dark grounds; no file is made from them
 
-Every picture of 32 px or less comes from the small SVG, every larger one from the PNGs.
-- Desktop (apps/desktop/src-tauri/icons/): `tauri icon` makes the full set from lorelamp-icon.png; only the
-  files that already exist there are replaced. The PNGs of 32 px or less are drawn again from the small SVG,
-  icon.ico gets 16, 24 and 32 px from the small SVG and 48, 64 and 256 px from the app icon, and icon.icns
-  takes its 16 and 32 px entries (is32, il32, ic11 and the masks) from the small SVG's own `tauri icon` set.
-- Android (apps/mobile): the adaptive icon (foreground and background bitmaps of 108 dp per density), the
-  legacy mipmaps for Android 7 (square and round) and the start page's logo: the small SVG still
-  (ui/lorelamp.svg) and with the flame's flicker (ui/lorelamp-lit.svg; the page picks it by
-  prefers-reduced-motion, because a picture inside <img> does not always see that setting).
-- Web (apps/web/public): favicon.svg (the small SVG), favicon.ico (16, 32, 48 px), the manifest icons
-  (the tile as it is at 192 and 512 px, a full-bleed maskable 512) and Apple's touch icon (full bleed, the
-  phone rounds it). `--web` makes only these.
+What is made from them:
+- Desktop (apps/desktop/src-tauri/icons/): `tauri icon` makes the full set from lampion.svg; only the files
+  that already exist there are replaced. The smaller PNGs, every size in icon.ico and the 16 and 32 px
+  entries of icon.icns come from the cut for their size.
+- Android (apps/mobile): the adaptive icon with its themed (monochrome) layer, the legacy mipmaps for
+  Android 7 (square and round) and the start page's logo: still (ui/lampion.svg) and swinging
+  (ui/lampion-lit.svg; the page picks it by prefers-reduced-motion, because a picture inside <img> does
+  not always see that setting).
+- Web (apps/web/public): favicon.svg, favicon.ico, the manifest icons (192, 512, maskable 512) and Apple's
+  touch icon. `--web` makes only these.
 All file icons are still; only the start page's logo moves.
 """
 import shutil
@@ -31,54 +31,42 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-MASTER = HERE / "lorelamp-icon.png"
-FOREGROUND = HERE / "lorelamp-icon-foreground.png"
-BACKGROUND = HERE / "lorelamp-icon-background.png"
-SMALL = HERE / "lorelamp-icon-small.svg"
+MAIN = HERE / "lampion.svg"
 ICONS = ROOT / "apps" / "desktop" / "src-tauri" / "icons"
 WEB = ROOT / "apps" / "web" / "public"
 MOBILE_UI = ROOT / "apps" / "mobile" / "ui"
 RES = ROOT / "apps" / "mobile" / "src-tauri" / "gen" / "android" / "app" / "src" / "main" / "res"
 
-SMALL_MAX = 32
-ICO = [16, 24, 32, 48, 64, 256]
+ICO = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 FAVICON = [16, 32, 48]
-# The entries of icon.icns that hold 32 px or less: is32 + s8mk (16 px picture and mask), il32 + l8mk
-# (32 px) and ic11 (16 px at 2x, a 32 px PNG).
-ICNS_SMALL = {"is32", "s8mk", "il32", "l8mk", "ic11"}
+# The entries of icon.icns below 48 px: is32 + s8mk (16 px picture and mask), il32 + l8mk (32 px) and
+# ic11 (16 px at 2x, a 32 px PNG).
+ICNS_CUTS = {16: {"is32", "s8mk"}, 32: {"il32", "l8mk", "ic11"}}
 DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
 LEGACY_DP, ADAPTIVE_DP = 48, 108
 
-# The mark's scale in build_icon.py: 1.05 on the app icon, 0.62 on the adaptive foreground. A full-bleed
-# square takes the foreground k times as large: Apple's touch icon at the app icon's size, the maskable icon
-# a little smaller, so the flame's tip (23 % of the side from the centre on the foreground) stays well inside
-# the circle of 80 % that every mask keeps (1.4 * 23 % = 33 % < 40 %).
-APPLE = 1.05 / 0.62
-MASKABLE = 1.4
-# The round legacy icon: a circle just inside the tile, clear of its lit edge.
-ROUND = 0.485
-
-# The flame's flicker (same loop as the BrandMark in apps/web/src/style.css): transform only, the book
-# stays still, and nothing moves with reduced motion.
-FLICKER = """<style>
-    .flick { transform-box: fill-box; transform-origin: 50% 100%; animation: flick 2.4s ease-in-out infinite; }
-    @keyframes flick {
-      0%, 100% { transform: scale(1, 1) skewX(0deg); }
-      17% { transform: scale(0.985, 1.035) skewX(-1.6deg); }
-      31% { transform: scale(1.01, 0.985) skewX(0.8deg); }
-      48% { transform: scale(0.99, 1.045) skewX(1.8deg); }
-      63% { transform: scale(1.012, 0.99) skewX(-0.6deg); }
-      81% { transform: scale(0.992, 1.025) skewX(-1.2deg); }
-    }
-    @media (prefers-reduced-motion: reduce) { .flick { animation: none; } }
+# The lantern swings from its cord (the BrandMark in apps/web/src/style.css has the same loop): transform
+# only, and nothing moves with reduced motion.
+LANTERN = '<rect x="519" y="0"'  # the cord: from here on the drawing is the lantern, before it the tile
+SWAY = """<style>
+    .sway { transform-origin: 526px 0; animation: sway 5s ease-in-out infinite; }
+    @keyframes sway { 0%, 100% { transform: rotate(-1.6deg); } 50% { transform: rotate(1.6deg); } }
+    @media (prefers-reduced-motion: reduce) { .sway { animation: none; } }
   </style>"""
 
 
 # ---------- pictures ----------
+
+def cut(size: int) -> Path:
+    """The drawing for a picture of this many pixels."""
+    if size >= 96:
+        return MAIN
+    return HERE / f"lampion-{48 if size >= 48 else 32 if size > 24 else 24 if size > 16 else 16}.svg"
+
 
 def tauri_icon(src: Path, out: str, sizes=()):
     """`tauri icon` from apps/desktop: the full desktop set, or only PNGs of the given sizes."""
@@ -88,35 +76,28 @@ def tauri_icon(src: Path, out: str, sizes=()):
     subprocess.run(args, cwd=ROOT / "apps" / "desktop", check=True, shell=True, capture_output=True)
 
 
-def small(sizes) -> dict[int, Image.Image]:
-    """{size: RGBA image} of the small SVG, drawn by resvg straight from the vector at each size."""
+def draw(src: Path, sizes) -> dict[int, Image.Image]:
+    """{size: RGBA image} of one SVG, drawn by resvg straight from the vector at each size."""
     with tempfile.TemporaryDirectory() as tmp:
-        tauri_icon(SMALL, tmp, sizes)
+        tauri_icon(src, tmp, sizes)
         return {s: Image.open(Path(tmp) / f"{s}x{s}.png").convert("RGBA").copy() for s in sizes}
 
 
-def shrink(src: Path, size: int) -> Image.Image:
-    """A master scaled down (Pillow resamples RGBA in premultiplied alpha: no dark fringe at the corners)."""
-    with Image.open(src) as img:
-        return img.convert("RGBA").resize((size, size), Image.LANCZOS)
+def app_icon(sizes) -> dict[int, Image.Image]:
+    """{size: RGBA image} of the app icon, every size from its own cut."""
+    groups: dict[Path, list[int]] = {}
+    for s in sorted(set(sizes)):
+        groups.setdefault(cut(s), []).append(s)
+    return {s: img for src, some in groups.items() for s, img in draw(src, some).items()}
 
 
-def bleed(k: float, size: int) -> Image.Image:
-    """Full-bleed square: the field to the edges, the mark k times as large as on the adaptive foreground."""
-    out = shrink(BACKGROUND, size)
-    big = round(size * k)
-    off = (big - size) // 2
-    out.alpha_composite(shrink(FOREGROUND, big).crop((off, off, off + size, off + size)))
-    return out.convert("RGB")
-
-
-def round_icon(size: int) -> Image.Image:
-    """The app icon inside a circle (drawn at 4x and scaled down for a soft edge)."""
-    img = shrink(MASTER, size)
-    mask = Image.new("L", (size * 4, size * 4), 0)
-    c, r = size * 2, size * 4 * ROUND
-    ImageDraw.Draw(mask).ellipse((c - r, c - r, c + r, c + r), fill=255)
-    img.putalpha(ImageChops.multiply(img.getchannel("A"), mask.resize((size, size), Image.LANCZOS)))
+def circle(img: Image.Image) -> Image.Image:
+    """A full-bleed picture inside a circle (the mask is drawn at 4x and scaled down for a soft edge)."""
+    side = img.size[0] * 4
+    mask = Image.new("L", (side, side), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, side - 1, side - 1), fill=255)
+    img = img.copy()
+    img.putalpha(mask.resize(img.size, Image.LANCZOS))
     return img
 
 
@@ -126,11 +107,11 @@ def width(path: Path) -> int:
 
 
 def lit(svg: str) -> str:
-    """The small SVG with the flame's flicker."""
-    if 'id="flame"' not in svg or "</title>" not in svg:
-        raise SystemExit("make_icon: lorelamp-icon-small.svg needs a <title> and the flame's id=\"flame\"")
-    svg = svg.replace('id="flame"', 'id="flame" class="flick"', 1)
-    return svg.replace("</title>", "</title>\n  " + FLICKER, 1)
+    """The app icon with the swinging lantern."""
+    if svg.count(LANTERN) != 1 or "</title>" not in svg:
+        raise SystemExit("make_icon: lampion.svg needs a <title> and the lantern's cord as its first shape after the tile")
+    svg = svg.replace(LANTERN, '<g class="sway">' + LANTERN, 1).replace("</svg>", "</g></svg>", 1)
+    return svg.replace("</title>", "</title>\n  " + SWAY, 1)
 
 
 # ---------- files ----------
@@ -157,11 +138,6 @@ def write(path: Path, text: str):
     note(path)
 
 
-def copy(src: Path, path: Path):
-    shutil.copyfile(src, path)
-    note(path)
-
-
 # ---------- targets ----------
 
 def icns_read(path: Path) -> dict[str, bytes]:
@@ -183,54 +159,62 @@ def icns_write(entries: dict[str, bytes], path: Path):
 
 def desktop():
     with tempfile.TemporaryDirectory() as tmp:
-        tauri_icon(MASTER, tmp)
+        tauri_icon(MAIN, tmp)
         for old in sorted(ICONS.iterdir()):
             new = Path(tmp) / old.name
             if new.is_file() and old.suffix != ".ico":
                 shutil.copyfile(new, old)
                 note(old)
-    # icon.icns: its 16 and 32 px pictures from the small SVG, the larger ones from the app icon.
-    with tempfile.TemporaryDirectory() as tmp:
-        tauri_icon(SMALL, tmp)
-        drawn_small = icns_read(Path(tmp) / "icon.icns")
     entries = icns_read(ICONS / "icon.icns")
-    entries.update({t: drawn_small[t] for t in ICNS_SMALL})
+    for size, types in ICNS_CUTS.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            tauri_icon(cut(size), tmp)
+            drawn = icns_read(Path(tmp) / "icon.icns")
+        entries.update({t: drawn[t] for t in types})
     icns_write(entries, ICONS / "icon.icns")
-    note(ICONS / "icon.icns", f"  ({', '.join(sorted(ICNS_SMALL))} from the small SVG)")
-    tiny = {p: s for p in sorted(ICONS.glob("*.png")) if (s := width(p)) <= SMALL_MAX}
-    drawn = small(sorted({*tiny.values(), *(s for s in ICO if s <= SMALL_MAX)}))
+    note(ICONS / "icon.icns", "  (16 and 32 px from their own cuts)")
+    tiny = {p: s for p in sorted(ICONS.glob("*.png")) if cut(s := width(p)) != MAIN}
+    drawn = app_icon([*tiny.values(), *ICO])
     for path, size in tiny.items():
         save(drawn[size], path)
-    save_ico({s: drawn[s] if s <= SMALL_MAX else shrink(MASTER, s) for s in ICO}, ICONS / "icon.ico")
+    save_ico({s: drawn[s] for s in ICO}, ICONS / "icon.ico")
 
 
 def android():
-    for dpi, d in DENSITIES.items():
+    full = {dpi: round(ADAPTIVE_DP * d) for dpi, d in DENSITIES.items()}
+    legacy = {dpi: round(LEGACY_DP * d) for dpi, d in DENSITIES.items()}
+    layers = {n: draw(HERE / f"android-{n}.svg", full.values()) for n in ("foreground", "background", "monochrome")}
+    square = app_icon(legacy.values())
+    field = draw(HERE / "lampion-maskable.svg", legacy.values())
+    for dpi in DENSITIES:
         folder = RES / f"mipmap-{dpi}"
-        save(shrink(FOREGROUND, round(ADAPTIVE_DP * d)), folder / "ic_launcher_foreground.png")
-        save(shrink(BACKGROUND, round(ADAPTIVE_DP * d)).convert("RGB"), folder / "ic_launcher_background.png")
-        save(shrink(MASTER, round(LEGACY_DP * d)), folder / "ic_launcher.png")
-        save(round_icon(round(LEGACY_DP * d)), folder / "ic_launcher_round.png")
+        save(layers["foreground"][full[dpi]], folder / "ic_launcher_foreground.png")
+        save(layers["background"][full[dpi]].convert("RGB"), folder / "ic_launcher_background.png")
+        save(layers["monochrome"][full[dpi]], folder / "ic_launcher_monochrome.png")
+        save(square[legacy[dpi]], folder / "ic_launcher.png")
+        save(circle(field[legacy[dpi]]), folder / "ic_launcher_round.png")
     write(RES / "mipmap-anydpi-v26" / "ic_launcher.xml",
           '<?xml version="1.0" encoding="utf-8"?>\n'
-          "<!-- Made by design/icon/make_icon.py from design/icon/lorelamp-icon-*.png. -->\n"
+          "<!-- Made by design/icon/make_icon.py from design/icon/android-*.svg. -->\n"
           '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
           '    <background android:drawable="@mipmap/ic_launcher_background" />\n'
           '    <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n'
+          '    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />\n'
           "</adaptive-icon>\n")
-    copy(SMALL, MOBILE_UI / "lorelamp.svg")
-    write(MOBILE_UI / "lorelamp-lit.svg", lit(SMALL.read_text(encoding="utf-8")))
+    svg = MAIN.read_text(encoding="utf-8")
+    write(MOBILE_UI / "lampion.svg", svg)
+    write(MOBILE_UI / "lampion-lit.svg", lit(svg))
 
 
 def web():
-    copy(SMALL, WEB / "favicon.svg")
-    drawn = small([s for s in FAVICON if s <= SMALL_MAX])
-    save_ico({s: drawn[s] if s <= SMALL_MAX else shrink(MASTER, s) for s in FAVICON}, WEB / "favicon.ico")
+    write(WEB / "favicon.svg", cut(32).read_text(encoding="utf-8"))
     icons = WEB / "icons"
-    save(shrink(MASTER, 192), icons / "icon-192.png")
-    save(shrink(MASTER, 512), icons / "icon-512.png")
-    save(bleed(MASKABLE, 512), icons / "icon-maskable-512.png")
-    save(bleed(APPLE, 180), icons / "apple-touch-icon.png")
+    drawn = app_icon([*FAVICON, 192, 512])
+    save_ico({s: drawn[s] for s in FAVICON}, WEB / "favicon.ico")
+    save(drawn[192], icons / "icon-192.png")
+    save(drawn[512], icons / "icon-512.png")
+    save(draw(HERE / "lampion-maskable.svg", [512])[512].convert("RGB"), icons / "icon-maskable-512.png")
+    save(draw(HERE / "lampion-full-bleed.svg", [180])[180].convert("RGB"), icons / "apple-touch-icon.png")
 
 
 def main():

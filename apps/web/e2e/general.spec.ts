@@ -16,7 +16,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { api, charId, deleteChat, newChat, token } from "./api";
 import { dataDir, fillChat } from "./db";
-import { expect, isPhone, test } from "./fixtures";
+import { expect, isPhone, messageAction, test } from "./fixtures";
 
 type General = {
   send_key: string;
@@ -241,7 +241,7 @@ test("Vor dem Zurückspulen nachfragen: erst die Frage, Abbrechen behält die Na
   const fifth = messages.filter({ hasText: "Nachricht 5:" });
   const rewind = async () => {
     await fifth.hover();
-    await fifth.getByRole("button", { name: "Bis hier zurückspulen" }).click();
+    await messageAction(fifth, "Bis hier zurückspulen");
   };
   await rewind();
   await expect(ask(page).getByRole("heading")).toHaveText("Bis hierher zurückspulen?");
@@ -258,7 +258,7 @@ test("Vor dem Zurückspulen nachfragen: erst die Frage, Abbrechen behält die Na
   await api("PUT", "/general", { confirm_rewind: false });
   const third = messages.filter({ hasText: "Nachricht 3:" });
   await third.hover();
-  await third.getByRole("button", { name: "Bis hier zurückspulen" }).click();
+  await messageAction(third, "Bis hier zurückspulen");
   await expect(messages).toHaveCount(2);
   await expect(ask(page)).toHaveCount(0);
 });
@@ -311,7 +311,7 @@ test("Automatische Sicherung: täglich, wöchentlich oder aus, mit dem nächsten
   await pick.selectOption({ label: "Aus" });
   await expect.poll(async () => (await general()).backup_rhythm).toBe("off");
   expect((await general()).backup_next_ms).toBeNull();
-  await expect(next).toContainText("Lorelamp sichert nicht mehr von selbst.");
+  await expect(next).toContainText("Lampion sichert nicht mehr von selbst.");
   // The backups themselves are one click away.
   await page.getByRole("link", { name: "Sicherungen ansehen" }).click();
   await expect(page).toHaveURL(/#\/settings\/backups$/);
@@ -320,7 +320,7 @@ test("Automatische Sicherung: täglich, wöchentlich oder aus, mit dem nächsten
 /** The autostart entry in the scratch key, as Windows would read it ("" when there is none). */
 function runEntry(): string {
   try {
-    const out = execFileSync("reg", ["query", `HKCU\\${autostartKey}`, "/v", "Lorelamp"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const out = execFileSync("reg", ["query", `HKCU\\${autostartKey}`, "/v", "Lampion"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     return /REG_SZ\s+(.*)/.exec(out)?.[1].trim() ?? "";
   } catch {
     return "";

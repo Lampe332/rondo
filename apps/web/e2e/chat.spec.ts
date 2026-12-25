@@ -3,7 +3,7 @@
 
 import type { Page } from "@playwright/test";
 import { api, charId, deleteChat, newChat } from "./api";
-import { expect, isPhone, modelStatus, snap, test } from "./fixtures";
+import { expect, isPhone, messageAction, modelStatus, snap, test } from "./fixtures";
 
 let chats: number[] = [];
 test.afterEach(async () => {
@@ -113,7 +113,7 @@ test("Chat: Nachrichten-Aktionen Kopieren, Bearbeiten, Zurückspulen + Rückgän
   await expect(mine(page)).toContainText("Sag nur kurz Moin.");
 
   // Rewind to your own message: it and the answer go, its text comes back into the field.
-  await mine(page).getByRole("button", { name: "Bis hier zurückspulen" }).click();
+  await messageAction(mine(page), "Bis hier zurückspulen");
   const toast = page.locator(".toast");
   await expect(toast).toContainText("Zurückgespult: 2 Nachrichten entfernt");
   await expect(mine(page)).toHaveCount(0);
@@ -126,7 +126,7 @@ test("Chat: Nachrichten-Aktionen Kopieren, Bearbeiten, Zurückspulen + Rückgän
   await box(page).fill("");
 
   // Fork from the answer: a new chat opens with the story up to there; the original stays.
-  await theirs(page).last().getByRole("button", { name: "Ab hier abzweigen" }).click();
+  await messageAction(theirs(page).last(), "Ab hier abzweigen");
   await expect(page).not.toHaveURL(new RegExp(`#/chat/${id}$`));
   await expect(page).toHaveURL(/#\/chat\/\d+$/);
   chats.push(Number(page.url().match(/#\/chat\/(\d+)$/)![1]));
@@ -142,7 +142,9 @@ test("Chat: Karte für diesen Chat", async ({ page, open }) => {
   const charIdMara = await charId("Mara Voss");
   const before = await api<{ card: { scenario: string } }>("GET", `/characters/${charIdMara}`);
   await open(`/chat/${id}`);
-  await page.getByRole("link", { name: "Karte nur für diesen Chat anpassen" }).click();
+  const more = () => page.getByRole("button", { name: "Mehr zu diesem Chat" }).click();
+  await more();
+  await page.getByRole("menuitem", { name: /^Karte für diesen Chat/ }).click();
   await expect(page).toHaveURL(new RegExp(`#/chat/${id}/card$`));
   await expect(page.getByText("Karte nur für diesen Chat")).toBeVisible();
   await expect(page.getByText("Änderungen hier gelten nur für diesen Chat.")).toBeVisible();
@@ -158,9 +160,8 @@ test("Chat: Karte für diesen Chat", async ({ page, open }) => {
 
   await page.getByRole("button", { name: "Zurück zum Chat" }).click();
   await expect(page).toHaveURL(new RegExp(`#/chat/${id}$`));
-  await expect(page.getByRole("link", { name: "Eigene Karte dieses Chats" })).toBeVisible();
-
-  await page.getByRole("link", { name: "Eigene Karte dieses Chats" }).click();
+  await more();
+  await page.getByRole("menuitem", { name: /^Eigene Karte/ }).click();
   await page.getByRole("button", { name: "Zur Karte der Figur zurück" }).click();
   await expect(page.getByText("Änderungen hier gelten nur für diesen Chat.")).toBeVisible();
   await expect(scenario).toHaveValue(before.card.scenario);

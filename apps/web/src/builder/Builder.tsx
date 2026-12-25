@@ -11,9 +11,9 @@ import { t } from "../i18n";
 import type { Picked } from "../image";
 import { Icon, Portrait } from "../ui";
 import "./builder.css";
-import { applyOutline, draftOf, DRAFT_ORDER, emptyDraft, emptyPlan, filled, isBlank, saveDraft, sizes, writeField, type Draft, type Field, type Plan } from "./draft";
+import { applyOutline, draftOf, DRAFT_ORDER, emptyDraft, emptyPlan, filled, isBlank, saveDraft, sizes, updateMade, writeField, type Draft, type Field, type Plan } from "./draft";
 import { Fields, type Writing } from "./Fields";
-import { dropKept, dropPicture, loadKept, loadPicture, storeKept, storePicture, type Step } from "./keep";
+import { dropKept, dropPicture, loadKept, loadPicture, storeKept, storePicture, type Made, type Step } from "./keep";
 import { PlanStep } from "./PlanStep";
 import { Preview } from "./Preview";
 
@@ -58,6 +58,8 @@ export function Builder({ library, from, onToast }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<CharInfo | null>(null);
+  // Set once the character exists but its picture failed: saving again goes on with this one.
+  const [made, setMade] = useState<Made | null>(kept.made ?? null);
   const [exporting, setExporting] = useState(false);
   const [confirmDrop, setConfirmDrop] = useState(false);
   // A copy waits for a yes when it would replace a draft with text in it.
@@ -73,8 +75,8 @@ export function Builder({ library, from, onToast }: Props) {
 
   // Every change is kept on this device at once.
   useEffect(() => {
-    if (!done) storeKept({ plan, draft, from: source, step });
-  }, [plan, draft, source, step, done]);
+    if (!done) storeKept({ plan, draft, from: source, step, made });
+  }, [plan, draft, source, step, made, done]);
 
   // The picked picture comes back after a reload.
   useEffect(() => {
@@ -123,6 +125,8 @@ export function Builder({ library, from, onToast }: Props) {
     try {
       const { draft: copy } = await draftOf(id);
       const info = library?.characters.find((c) => c.id === id);
+      stop.current?.abort(); // an answer for the draft before must not land in this one
+      setMade(null);
       setDraft({ ...copy, name: t("builder.template.copyName", { name: copy.name }) });
       setPlan((p) => ({ ...p, idea: p.idea || copy.creator_notes.split("\n")[0] || "" }));
       setSource(id);
@@ -164,6 +168,7 @@ export function Builder({ library, from, onToast }: Props) {
     setNote(null);
     try {
       const r = await writeField({ plan, draft: latest.current, field, from: source }, ctrl.signal);
+      if (ctrl.signal.aborted) return "stopped";
       const before = latest.current;
       if (filled(before, field)) setUndo((u) => ({ ...u, [field]: before }));
       // The next field of "Entwurf schreiben lassen" already sees this one.
@@ -208,6 +213,7 @@ export function Builder({ library, from, onToast }: Props) {
     setPlan(emptyPlan());
     setDraft(emptyDraft());
     setSource(null);
+    setMade(null);
     setStep("plan");
     setUndo({});
     setNote(null);
@@ -224,7 +230,14 @@ export function Builder({ library, from, onToast }: Props) {
     setSaving(true);
     setError("");
     try {
-      let info = await saveDraft(draft, source);
+      let info = made && (JSON.stringify(made.draft) === JSON.stringify(draft) ? made.info : await updateMade(made.info.id, made.draft, draft));
+      if (!info) {
+        info = await saveDraft(draft, source);
+        // The unfinished one is replaced, unless someone chats with it already.
+        const old = made && library?.characters.find((c) => c.id === made.info.id);
+        if (old && old.chats === 0) await api(`/characters/${old.id}`, { method: "DELETE" }).catch(() => {});
+      }
+      setMade({ info, draft });
       if (picked) {
         await api(`/characters/${info.id}/avatar`, { method: "PUT", body: picked.file });
         await postJson(`/characters/${info.id}/avatar-position`, { x: pos[0], y: pos[1] }, "PUT");
@@ -235,6 +248,8 @@ export function Builder({ library, from, onToast }: Props) {
       setDone(info);
       top.current?.scrollIntoView({ block: "start" });
     } catch (e) {
+      // Deleted in the meantime: the next try makes it anew.
+      if (e instanceof ApiError && e.code === "character_missing") setMade(null);
       setError(t("builder.save.failed", { error: errorText(e) }));
     } finally {
       setSaving(false);

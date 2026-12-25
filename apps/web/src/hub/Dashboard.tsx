@@ -2,15 +2,15 @@
 
 import { num, when, type Recent } from "../api";
 import { numberFormat, t } from "../i18n";
-import { Portrait } from "../ui";
-import { Aura, cachePct, CountFacts, EngineFigure, Figures, LeadCard, QuickBar, quote, SearchWidget, SOON, speed, who, type ViewProps } from "./blocks";
-import { FirstSteps, Fresh, LayoutSwitch, ModelAct, modelState, SoonLine } from "./extras";
+import { RecentFace } from "../group/Faces";
+import { Aura, cachePct, CountFacts, EngineFigure, Figures, LeadCard, QuickBar, quote, SearchWidget, speed, who, type ViewProps } from "./blocks";
+import { FirstSteps, Fresh, HomeFoot, LayoutSwitch, ModelAct, modelState } from "./extras";
 
 /** The last chat as a quiet compact row: picture, name, where it stands. */
 function MiniChat({ r }: { r: Recent }) {
   return (
     <a className="mini-chat" href={`#/chat/${r.chat.id}`} data-log-label="Chat öffnen">
-      <Portrait who={who(r)} className="av" />
+      <RecentFace who={who(r)} className="av" />
       <span className="mc-text">
         <span className="mc-name">
           <b>{r.name}</b>
@@ -128,7 +128,7 @@ export function Dashboard({ data, notes, engine, layout, onPalette, onImport }: 
             </div>
           )}
 
-          <SoonLine items={SOON} />
+          <HomeFoot />
         </div>
       </div>
     </div>

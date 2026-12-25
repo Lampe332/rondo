@@ -4,12 +4,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LookFields } from "../chat/LookFields";
-import { lookProps, messageTime, resolve, useGlobalLook, useReducedMotion } from "../chat/look";
+import { APP_LOOK, lookProps, messageTime, resolve, useGlobalLook, useReducedMotion } from "../chat/look";
+import { NotSaved } from "../chat/NotSaved";
 import { Prose } from "../chat/Prose";
 import "../chat/chat.css";
 import { t } from "../i18n";
 import { respot } from "../spot";
 import { hueStyle } from "../ui";
+import { VoiceFields } from "../voice/VoiceFields";
 
 /** The sample figure's colour comes from this name in every language. */
 const SAMPLE_NAME = "Mara";
@@ -72,6 +74,7 @@ export function ChatTab() {
         <div className="cv-tab">
           <div className="set-panel" aria-label={t("chat.tab.label")}>
             <LookFields value={look} base={{}} scope="app" onChange={change} />
+            <NotSaved keys={[APP_LOOK]} />
             <div className="btn-row">
               <button type="button" className="btn ghost" disabled={!changed} onClick={() => change({})}>
                 {t("chat.tab.reset")}
@@ -126,6 +129,15 @@ export function ChatTab() {
             </div>
           </section>
         </div>
+        <section className="set-row" data-spot="chat-voice">
+          <div className="set-label">
+            <h2>{t("voice.section")}</h2>
+            <p>{t("voice.section.text")}</p>
+          </div>
+          <div className="set-panel">
+            <VoiceFields characterId={null} />
+          </div>
+        </section>
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ use axum::http::{header, StatusCode};
 use axum::response::IntoResponse;
 use axum::Json;
 use rp_core::card::Card;
+use rp_core::st_chat::Zone;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -68,6 +69,10 @@ pub(super) async fn get_chat_card(State(st): State<AppState>, Path(id): Path<i64
 /// Body = card fields for this chat only; the character's card stays as it is.
 pub(super) async fn put_chat_card(State(st): State<AppState>, Path(id): Path<i64>, Json(card): Json<Card>) -> ApiResult {
     let card = clean_card(card)?;
+    // A group plays every member with the character's own card.
+    if st.hub.store(|s| s.group(id))?.is_some() {
+        return Err(ApiError::bad_request("group_chat"));
+    }
     let result = st.hub.store(|s| s.set_chat_card(id, Some(&card)));
     chat_changed(&st, result)
 }
@@ -100,6 +105,9 @@ pub(super) struct ExportQuery {
     /// Minutes east of UTC on the device that asks (dates in the file and its name are its local time).
     #[serde(default)]
     tz: i32,
+    /// The changes to and from summer time (`Zone::new`).
+    #[serde(default)]
+    shifts: String,
 }
 
 /// A download: the bytes with their type and file name; never cached.
@@ -118,15 +126,15 @@ fn download(mime: &str, name: &str, body: Vec<u8>) -> ApiResult {
 /// One chat as a file: `?format=md|txt|jsonl`. Logged without names or text.
 pub(super) async fn export_chat(State(st): State<AppState>, Path(id): Path<i64>, Query(q): Query<ExportQuery>) -> ApiResult {
     let format = Format::parse(&q.format).ok_or(ApiError::bad_request("bad_format"))?;
-    let tz = export::clamp_tz(q.tz);
+    let zone = Zone::new(q.tz, &q.shifts);
     let chat = st.hub.store(|s| export::transcript(s, id))?.ok_or(ApiError::not_found("chat_missing"))?;
-    let body = export::render(&chat, format, tz);
+    let body = export::render(&chat, format, &zone);
     st.log().write(
         Entry::new(Level::Info, "server", "export", "chat exported")
             .chat(id)
             .data(json!({ "format": format.ext(), "messages": chat.lines.len() })),
     );
-    download(format.mime(), &export::file_name(&chat, format, tz), body.into_bytes())
+    download(format.mime(), &export::file_name(&chat, format, &zone), body.into_bytes())
 }
 
 #[derive(Deserialize)]
@@ -135,12 +143,15 @@ pub(super) struct ExportMany {
     format: String,
     #[serde(default)]
     tz: i32,
+    /// The changes to and from summer time (`Zone::new`).
+    #[serde(default)]
+    shifts: String,
 }
 
 /// Several chats in one ZIP (each id once, in the order given). 404 `chat_missing` if one is gone.
 pub(super) async fn export_chats(State(st): State<AppState>, Json(body): Json<ExportMany>) -> ApiResult {
     let format = Format::parse(&body.format).ok_or(ApiError::bad_request("bad_format"))?;
-    let tz = export::clamp_tz(body.tz);
+    let zone = Zone::new(body.tz, &body.shifts);
     let mut ids: Vec<i64> = Vec::with_capacity(body.ids.len());
     for id in body.ids {
         if !ids.contains(&id) {
@@ -153,8 +164,9 @@ pub(super) async fn export_chats(State(st): State<AppState>, Json(body): Json<Ex
     let chats = st.hub.store(|s| ids.iter().map(|&id| export::transcript(s, id)).collect::<store::Res<Vec<Option<Transcript>>>>())?;
     let chats: Vec<Transcript> = chats.into_iter().collect::<Option<_>>().ok_or(ApiError::not_found("chat_missing"))?;
     let now = logs::now_ms() / 1000;
+    let tz = zone.at(now);
     let messages: usize = chats.iter().map(|c| c.lines.len()).sum();
-    let bytes = tokio::task::spawn_blocking(move || export::archive(&chats, format, tz, now)).await??;
+    let bytes = tokio::task::spawn_blocking(move || export::archive(&chats, format, &zone, now)).await??;
     st.log().write(
         Entry::new(Level::Info, "server", "export", "chats exported")
             .data(json!({ "format": format.ext(), "chats": ids.len(), "messages": messages })),

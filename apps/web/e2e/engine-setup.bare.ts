@@ -68,7 +68,7 @@ test("Erster Start: Modell einrichten holt erst das Programm mit einem Klick, da
   const setup = first.getByRole("group", { name: "Modell einrichten" });
   await expect(setup.getByRole("button", { name: "Modell einrichten" })).toBeVisible();
   // One sentence and one button, in plain words: no second way that would need the program first.
-  await expect(setup).toContainText("Dafür lädt Lorelamp zuerst das Programm, das Modelle auf deinem PC ausführt.");
+  await expect(setup).toContainText("Dafür lädt Lampion zuerst das Programm, das Modelle auf deinem PC ausführt.");
   await expect(setup).not.toContainText("Engine");
   await expect(first.getByRole("link", { name: "Modell einrichten" })).toHaveCount(0);
   if (SHOTS) {

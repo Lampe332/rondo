@@ -121,12 +121,16 @@ function ProfileRow({ p, first, editing, locked, ctxNow, progress, engine, switc
       setMode("idle");
     }
   };
+  const [copying, setCopying] = useState(false);
   const duplicate = async () => {
+    setCopying(true);
     try {
       setError("");
       await onDuplicate();
     } catch (e) {
       setError(t("models.profile.notDuplicated", { error: errorText(e) }));
+    } finally {
+      setCopying(false);
     }
   };
 
@@ -166,7 +170,7 @@ function ProfileRow({ p, first, editing, locked, ctxNow, progress, engine, switc
                 {t("models.profile.edit")}
               </button>
             )}
-            <button type="button" className="btn sm ghost" onClick={() => void duplicate()} aria-label={t("models.profile.duplicate.aria", { name: p.name })}>
+            <button type="button" className="btn sm ghost" onClick={() => void duplicate()} disabled={copying} aria-label={t("models.profile.duplicate.aria", { name: p.name })}>
               <Icon name="copy" small />
               {t("models.profile.duplicate")}
             </button>

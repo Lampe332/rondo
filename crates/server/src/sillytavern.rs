@@ -201,13 +201,13 @@ pub fn chat_files(data: &Path) -> Vec<ChatFile> {
 
 /// A read chat file and the SHA-256 of its messages (the head is left out: SillyTavern rewrites
 /// it whenever it saves metadata).
-pub fn read_chat(path: &Path, tz: i32) -> Result<(rp_core::st_chat::StChat, String), &'static str> {
+pub fn read_chat(path: &Path, zone: &rp_core::st_chat::Zone) -> Result<(rp_core::st_chat::StChat, String), &'static str> {
     use sha2::{Digest, Sha256};
     if std::fs::metadata(path).map_err(|_| "broken")?.len() > rp_core::formats::MAX_INPUT as u64 {
         return Err("too_large");
     }
     let bytes = std::fs::read(path).map_err(|_| "broken")?;
-    let chat = rp_core::st_chat::parse(&bytes, tz)?;
+    let chat = rp_core::st_chat::parse(&bytes, zone)?;
     let text = std::str::from_utf8(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes)).map_err(|_| "broken")?;
     let mut h = Sha256::new();
     for line in rp_core::st_chat::message_lines(text) {

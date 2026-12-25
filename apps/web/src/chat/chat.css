@@ -166,7 +166,7 @@
 [data-cv-gap="on"] .msg, [data-cv-gap="on"] .msg:has(.msg-foot) { margin-bottom: var(--cv-gap); }
 
 /* Name, time and picture. */
-.msg-time { margin-left: 8px; font-size: 11.5px; font-weight: 400; color: var(--faint); white-space: nowrap; }
+.msg-time { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--faint); white-space: nowrap; }
 [data-cv-names="off"] .msg-head .msg-name { display: none; }
 [data-cv-names="off"] .msg-head .msg-time { margin-left: 0; }
 [data-cv-names="off"][data-cv-times="off"] .msg-head b { display: none; }
@@ -218,27 +218,32 @@
 .box .cv-star { width: 42px; height: 42px; color: var(--faint); }
 .cv-star span { font: 400 26px/1 var(--display); translate: 0 5px; }
 .box .cv-star:hover { color: var(--text); }
-/* "Aussehen" inside the message field: phones only (the bar there is full). While you type it
+/* The panel's button inside the message field: phones only (the bar there is full). While you type it
    makes room for the action mark. */
-.box .cv-look-box { display: none; width: 44px; height: 44px; margin-left: -10px; color: var(--faint); }
+.box .cv-panel-box { display: none; width: 44px; height: 44px; margin-left: -10px; color: var(--faint); }
 @media (max-width: 767px) {
   .box .cv-star { width: 44px; height: 44px; }
-  .chat-tools .cv-look-btn.cv-look-btn { display: none; }
-  .box .cv-look-box { display: inline-grid; }
-  .box:has(textarea:focus, .cv-star:focus) .cv-look-box, .box:not(:has(textarea:focus, .cv-star:focus)) .cv-star { display: none; }
+  .chat-tools .cv-panel-btn.cv-panel-btn { display: none; }
+  .box .cv-panel-box { display: inline-grid; }
+  .box:has(textarea:focus, .cv-star:focus) .cv-panel-box, .box:not(:has(textarea:focus, .cv-star:focus)) .cv-star { display: none; }
 }
 
-/* ---------- "Aussehen" of a chat: panel beside the story, sheet on a phone ---------- */
+/* ---------- one panel beside the story (memory, world, look, voices), a sheet on a phone ---------- */
 .cv-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: min(420px, 100%); display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--float-shadow); outline: none; animation: cv-slide .26s var(--ease-out); }
 /* It never starts blank: the room it takes opens at once, so its content is there from the first frame. */
 @keyframes cv-slide { from { transform: translateX(24px); opacity: .55; } }
-.cv-panel-wait { gap: 14px; }
+.cv-panel .cv-tab.cv-panel-wait { gap: 14px; }
 .cv-panel-wait .bar-ph { height: 14px; }
 .cv-ph-pic { aspect-ratio: 16 / 9; border-radius: var(--radius-inner); background: var(--raised); }
-.cv-panel.over { box-shadow: var(--float-shadow), inset 0 0 0 2px var(--focus-line); }
-.cv-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 12px 12px 22px; flex: none; }
-.cv-panel-head h2 { font: 400 20px/1.2 var(--display); }
-.cv-panel-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 4px 22px 28px; display: grid; gap: 30px; align-content: start; }
+.cv-panel:has(.cv-tab.over) { box-shadow: var(--float-shadow), inset 0 0 0 2px var(--focus-line); }
+.cv-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 10px 14px; flex: none; }
+.cv-tabs { display: flex; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.cv-tabs button { flex: 1 1 auto; height: 38px; padding: 0 7px; border-radius: var(--radius-inner); color: var(--muted); font: 500 13.5px/1 var(--font); white-space: nowrap; }
+.cv-tabs button:hover { color: var(--text); }
+.cv-tabs button[aria-selected="true"] { background: var(--raised); color: var(--text); }
+.cv-tabs button:focus-visible { outline: 2px solid var(--focus-line); outline-offset: -2px; }
+.cv-panel-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 8px 22px 28px; }
+.cv-panel .cv-tab { grid-template-columns: minmax(0, 1fr); gap: 30px; align-content: start; min-width: 0; min-height: 100%; }
 .cv-sec { display: grid; gap: 14px; min-width: 0; }
 .cv-sec h3 { margin: 0; font: 600 13px/1.3 var(--font); color: var(--muted); }
 .cv-sec .link { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
@@ -265,15 +270,18 @@
 }
 @media (max-width: 767px) {
   .cv-panel { top: auto; left: 0; width: 100%; max-height: 64%; border-left: 0; border-radius: 18px 18px 0 0; animation: sheet-in .28s var(--ease-out); padding-bottom: env(safe-area-inset-bottom); }
-  .cv-panel-head { padding: 12px 8px 8px 18px; }
+  .cv-panel-head { gap: 4px; padding: 8px 6px 6px 10px; }
+  .cv-tabs button { height: 44px; padding: 0 6px; font-size: 13px; }
   .cv-panel-head .icon-btn { width: 44px; height: 44px; }
-  .cv-panel-body { padding: 4px 18px 22px; }
+  .cv-panel-body { padding: 8px 18px 22px; }
   .seg.cv-seg button { height: 40px; padding: 0 14px; }
   .cv-panel .btn { min-height: 44px; }
 }
 
 /* ---------- The last reply once more: "Neu generieren", "Weiter schreiben" ---------- */
 /* They stand first in the row, a little apart from what every message offers. */
+/* The last button reaches past the text; its focus ring is not cut off there. */
+.msg { overflow-clip-margin: 18px; }
 .msg-actions .cv-write { position: relative; display: flex; gap: 2px; margin-right: 8px; padding-right: 8px; }
 .msg-actions .cv-write::after { content: ""; position: absolute; right: 0; top: 50%; width: 1px; height: 16px; translate: 0 -50%; background: var(--border); }
 .cv-write-note { order: 9; flex: 1 0 100%; margin: 2px 0 0; font-size: 12.5px; color: var(--negative); }
@@ -434,3 +442,13 @@ html[data-form="tablet"] .cv-style { min-height: 48px; }
 @media (max-width: 767px) {
   .cv-sample-box { padding: 18px 14px 14px; }
 }
+
+/* ---------- "Mehr": what is needed now and then, in the bar and under a message ---------- */
+.cv-more { position: relative; }
+.cv-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.cv-more > .cv-dot { position: absolute; top: 6px; right: 6px; }
+.cv-menu .pm-item { min-height: 44px; }
+.cv-menu .pm-item:disabled { opacity: .45; }
+.cv-menu .pm-ico { width: 28px; height: 28px; box-shadow: none; }
+.cv-menu.sheet .pm-item { min-height: 52px; }
+html[data-form="tablet"] .cv-tabs button { height: 48px; }

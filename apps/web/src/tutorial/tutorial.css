@@ -53,6 +53,8 @@
 .tu-glow {
   position: absolute; inset: -54px; border-radius: 50%;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--mark-flame-core) 34%, transparent), color-mix(in srgb, var(--mark-flame-edge) 12%, transparent) 55%, transparent);
+  /* The scrolling step ends just above the lantern: the glow fades out before that edge. */
+  mask-image: linear-gradient(transparent 46px, #000 100px);
   animation: tu-breathe 4.8s ease-in-out infinite;
 }
 @keyframes tu-breathe {

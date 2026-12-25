@@ -91,7 +91,8 @@ pub enum Problem {
 pub type DesiredFn = Arc<dyn Fn() -> Desired + Send + Sync>;
 /// Told about every change of the model server: (event, profile id, port). Events: `starting`,
 /// `switching`, `ready`, `crashed`, `failed`, `unloaded`, `foreign` (a llama-server started
-/// elsewhere answers on the port), `port_busy` (another program holds the port).
+/// elsewhere answers on the port), `port_busy` (another program holds the port), `no_profile`
+/// (nothing configured), `config_unreadable`.
 pub type EventFn = Arc<dyn Fn(&'static str, Option<i64>, u16) + Send + Sync>;
 
 /// What the rest of the server may see of the supervisor.
@@ -447,9 +448,10 @@ fn filtered_args(sh: &Shared, spec: &LaunchSpec, watch: &mut Watch) -> (Vec<Stri
 }
 
 fn check(sh: &Shared, note: &EngineNote, watch: &mut Watch, desired: &DesiredFn, events: &EventFn) {
-    let desired = desired();
+    let ask = desired;
+    let desired = ask();
     if desired.unloaded {
-        unload(sh, note, watch, desired.busy, events);
+        unload(sh, note, watch, ask, events);
         return;
     }
     if !matches!(desired.spec, Ok(Some(_))) {
@@ -459,17 +461,25 @@ fn check(sh: &Shared, note: &EngineNote, watch: &mut Watch, desired: &DesiredFn,
     let spec = match desired.spec {
         Ok(Some(spec)) => spec,
         Ok(None) => {
-            if !watch.nothing_configured {
+            let first = !watch.nothing_configured;
+            if first {
                 watch.nothing_configured = true;
                 sh.log.write(Entry::new(Level::Warn, "engine", "config", "no active model profile and no engine.json: nothing to start"));
+            }
+            if first || desired.waking {
+                events("no_profile", None, 0);
             }
             *lock(note) = Some(Note::new("no_profile"));
             return;
         }
         Err(e) => {
-            if watch.config_error.as_deref() != Some(e.as_str()) {
+            let first = watch.config_error.as_deref() != Some(e.as_str());
+            if first {
                 sh.log.write(Entry::new(Level::Error, "engine", "config", format!("model settings not readable: {e}")));
                 watch.config_error = Some(e.clone());
+            }
+            if first || desired.waking {
+                events("config_unreadable", None, 0);
             }
             *lock(note) = Some(Note::with("config_unreadable", e));
             return;
@@ -520,7 +530,13 @@ fn check(sh: &Shared, note: &EngineNote, watch: &mut Watch, desired: &DesiredFn,
                     }
                     return;
                 }
-                if desired.busy {
+                // Asked again: reading the build's `--help` above can take seconds, and a reply may
+                // have begun since.
+                let now = ask();
+                if now.unloaded {
+                    return; // unloaded meanwhile: the next check does that instead
+                }
+                if desired.busy || now.busy {
                     if !watch.switch_waiting {
                         watch.switch_waiting = true;
                         sh.log.info("engine", "switch", "model profile changed: the switch waits until the reply is written");
@@ -598,17 +614,21 @@ fn check(sh: &Shared, note: &EngineNote, watch: &mut Watch, desired: &DesiredFn,
         Step::PortBusy => {
             // Never stop the other program: it is not ours.
             *lock(note) = Some(Note { port: Some(spec.port), ..Note::new("port_busy") });
-            if !watch.port_busy {
+            let first = !watch.port_busy;
+            if first {
                 watch.port_busy = true;
                 sh.log.write(
                     Entry::new(Level::Warn, "engine", "port_busy", format!("port {} is held by another program; not starting the model server", spec.port))
                         .data(json!({ "port": spec.port, "profile_id": spec.profile_id })),
                 );
+            }
+            if first || desired.waking {
                 events("port_busy");
             }
         }
         Step::GiveUp => {
-            if !watch.gave_up {
+            let first = !watch.gave_up;
+            if first {
                 watch.gave_up = true;
                 lock(&sh.view).gave_up = watch.crashes.len().max(MAX_CRASHES);
                 sh.log.write(
@@ -620,6 +640,8 @@ fn check(sh: &Shared, note: &EngineNote, watch: &mut Watch, desired: &DesiredFn,
                     )
                     .data(json!({ "crashes": watch.crashes.len(), "profile_id": spec.profile_id })),
                 );
+            }
+            if first || desired.waking {
                 events("failed");
             }
             let mut n = lock(note);
@@ -665,7 +687,7 @@ fn check(sh: &Shared, note: &EngineNote, watch: &mut Watch, desired: &DesiredFn,
 
 /// Unloaded: stop our model server (never while a reply is written) and start none until the
 /// model is wanted again. A server started elsewhere is left alone.
-fn unload(sh: &Shared, note: &EngineNote, watch: &mut Watch, busy: bool, events: &EventFn) {
+fn unload(sh: &Shared, note: &EngineNote, watch: &mut Watch, ask: &DesiredFn, events: &EventFn) {
     *lock(note) = None;
     watch.switch_waiting = false;
     watch.switching = false;
@@ -674,7 +696,9 @@ fn unload(sh: &Shared, note: &EngineNote, watch: &mut Watch, busy: bool, events:
     lock(&sh.view).port_busy = None;
     let mut slot = lock(&sh.child);
     let Some(running) = slot.as_mut() else { return };
-    if busy {
+    // Asked right before the stop: a message may have begun (or woken the model) since the check.
+    let now = ask();
+    if now.busy || !now.unloaded {
         return;
     }
     let (profile_id, port) = lock(&sh.view).running.as_ref().map_or((None, 0), |r| (r.profile_id, r.port));
@@ -737,15 +761,19 @@ mod tests {
     /// A real supervisor on a short clock. "A model server that does not start" is this test
     /// program itself: started with llama-server's arguments (`-m …`) it rejects them and exits
     /// at once, like a llama-server with a bad profile. Its `--help` is read as the probe.
-    fn supervisor(name: &str, spec: Arc<Mutex<LaunchSpec>>) -> (EngineHandle, Seen, PathBuf) {
+    fn supervisor(name: &str, spec: Arc<Mutex<LaunchSpec>>, crash_window: Duration) -> (EngineHandle, Seen, PathBuf) {
+        supervisor_asking(name, crash_window, move || Desired { spec: Ok(Some(lock(&spec).clone())), busy: false, unloaded: false, waking: false })
+    }
+
+    fn supervisor_asking(name: &str, crash_window: Duration, desired: impl Fn() -> Desired + Send + Sync + 'static) -> (EngineHandle, Seen, PathBuf) {
         let dir = std::env::temp_dir().join(format!("rp-app-supervisor-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let seen: Seen = Arc::default();
-        let desired: DesiredFn = Arc::new(move || Desired { spec: Ok(Some(lock(&spec).clone())), busy: false, unloaded: false });
+        let desired: DesiredFn = Arc::new(desired);
         let s = seen.clone();
         let events: EventFn = Arc::new(move |e, _, port| lock(&s).push((e, port)));
-        let timing = Timing { check_every: Duration::from_millis(50), restart_pause: Duration::from_millis(100), crash_window: Duration::from_millis(2000) };
+        let timing = Timing { check_every: Duration::from_millis(50), restart_pause: Duration::from_millis(100), crash_window };
         let handle = EngineHandle::start_with(dir.clone(), Arc::new(Mutex::new(None)), Logger::start(&dir), desired, events, timing);
         (handle, seen, dir)
     }
@@ -770,26 +798,29 @@ mod tests {
 
     #[test]
     fn gives_up_for_good_until_the_profile_changes_or_a_restart_is_asked() {
+        // Long enough for the three starts on a busy machine, too.
+        let window = Duration::from_secs(12);
+        let past_the_window = window + Duration::from_millis(500);
         let spec = Arc::new(Mutex::new(failing_spec("giveup", free_port())));
-        let (engine, seen, dir) = supervisor("giveup", spec.clone());
+        let (engine, seen, dir) = supervisor("giveup", spec.clone(), window);
         wait_until("gave up", || count(&seen, "failed") == 1);
         assert_eq!(count(&seen, "starting"), MAX_CRASHES, "the allowed attempts, then no more");
         assert_eq!(engine.problem(), Some(Problem::GaveUp { crashes: MAX_CRASHES }));
-        // Twice the crash window: every crash has left it, and still no start.
-        std::thread::sleep(Duration::from_millis(4500));
+        // Longer than the crash window: every crash has left it, and still no start.
+        std::thread::sleep(past_the_window);
         assert_eq!((count(&seen, "starting"), count(&seen, "failed")), (MAX_CRASHES, 1), "no start after the window: {:?}", lock(&seen));
 
         // The user asks for a restart: exactly one new series.
         assert!(engine.retry(), "it had given up");
         wait_until("gave up again", || count(&seen, "failed") == 2);
-        std::thread::sleep(Duration::from_millis(4500));
+        std::thread::sleep(past_the_window);
         assert_eq!((count(&seen, "starting"), count(&seen, "failed")), (2 * MAX_CRASHES, 2), "{:?}", lock(&seen));
 
         // A changed profile (other start arguments): one more series.
         lock(&spec).args = vec!["-c".into(), "2048".into()];
         engine.wake();
         wait_until("gave up with the new profile", || count(&seen, "failed") == 3);
-        std::thread::sleep(Duration::from_millis(4500));
+        std::thread::sleep(past_the_window);
         assert_eq!((count(&seen, "starting"), count(&seen, "failed")), (3 * MAX_CRASHES, 3), "{:?}", lock(&seen));
         assert_eq!(engine.problem(), Some(Problem::GaveUp { crashes: MAX_CRASHES }));
         engine.shutdown();
@@ -801,7 +832,7 @@ mod tests {
         let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap(); // listens, never answers
         let busy = other.local_addr().unwrap().port();
         let spec = Arc::new(Mutex::new(failing_spec("port", busy)));
-        let (engine, seen, dir) = supervisor("port", spec.clone());
+        let (engine, seen, dir) = supervisor("port", spec.clone(), Duration::from_secs(2));
         wait_until("port reported", || count(&seen, "port_busy") == 1);
         assert_eq!(engine.problem(), Some(Problem::PortBusy { port: busy }));
         std::thread::sleep(Duration::from_millis(500));
@@ -821,6 +852,85 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// A message that woke the model hears that the port is taken, even though that was said before.
+    #[test]
+    fn whoever_waits_for_the_model_is_told_again_why_it_does_not_start() {
+        let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let spec = failing_spec("again", other.local_addr().unwrap().port());
+        let waking = Arc::new(AtomicBool::new(false));
+        let (w, s) = (waking.clone(), spec.clone());
+        let (engine, seen, dir) = supervisor_asking("again", Duration::from_secs(2), move || Desired {
+            spec: Ok(Some(s.clone())),
+            busy: false,
+            unloaded: false,
+            waking: w.load(Ordering::Relaxed),
+        });
+        wait_until("port reported", || count(&seen, "port_busy") == 1);
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(count(&seen, "port_busy"), 1, "nobody waits: said once");
+        waking.store(true, Ordering::Relaxed);
+        wait_until("port reported again", || count(&seen, "port_busy") >= 2);
+        engine.shutdown();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A reply that begins after the check asked "is one being written?" (reading `--help` takes a
+    /// while) still keeps its model server, on a switch and on an unload.
+    #[cfg(windows)]
+    #[test]
+    fn a_reply_that_begins_during_the_check_keeps_its_server() {
+        let mut long_lived = failing_spec("late", free_port());
+        long_lived.exe = std::env::temp_dir().join(format!("rp-app-supervisor-late-{}.bat", std::process::id()));
+        std::fs::write(&long_lived.exe, "@echo off\r\nif \"%~1\"==\"--help\" exit /b 0\r\nping -n 60 127.0.0.1 >nul\r\n").unwrap();
+        let exe = long_lived.exe.clone();
+        // What the next questions are answered with; `turns`: 1 = "not busy" once, then busy.
+        #[derive(Clone)]
+        struct Say {
+            spec: LaunchSpec,
+            unloaded: bool,
+            turns: u8,
+        }
+        let say = Arc::new(Mutex::new(Say { spec: long_lived, unloaded: false, turns: 0 }));
+        let asked = say.clone();
+        let (engine, seen, dir) = supervisor_asking("late", Duration::from_secs(2), move || {
+            let mut s = lock(&asked);
+            let busy = s.turns == 2;
+            if s.turns == 1 {
+                s.turns = 2;
+            }
+            Desired { spec: Ok(Some(s.spec.clone())), busy, unloaded: s.unloaded, waking: false }
+        });
+        wait_until("running", || engine.pid().is_some());
+        let pid = engine.pid();
+
+        {
+            let mut s = lock(&say);
+            s.spec.args = vec!["-c".into(), "2048".into()];
+            s.turns = 1;
+        }
+        engine.wake();
+        std::thread::sleep(Duration::from_millis(600));
+        assert_eq!((count(&seen, "switching"), engine.pid()), (0, pid), "the reply keeps its server");
+        lock(&say).turns = 0;
+        wait_until("switched after the reply", || count(&seen, "starting") == 2);
+        assert_eq!(count(&seen, "switching"), 1);
+
+        let pid = engine.pid();
+        {
+            let mut s = lock(&say);
+            s.unloaded = true;
+            s.turns = 1;
+        }
+        engine.wake();
+        std::thread::sleep(Duration::from_millis(600));
+        assert_eq!((count(&seen, "unloaded"), engine.pid()), (0, pid), "not unloaded under a reply");
+        lock(&say).turns = 0;
+        wait_until("unloaded after the reply", || count(&seen, "unloaded") == 1);
+        engine.shutdown();
+        let _ = std::fs::remove_file(exe);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// H1/H2: a profile saved before the allowlist starts without what it refuses; the left-out
     /// flags show in `dropped_args` (nothing crashes on them).
     #[test]
@@ -831,7 +941,7 @@ mod tests {
             .iter()
             .map(|a| a.to_string())
             .collect();
-        let (engine, seen, dir) = supervisor("refused", Arc::new(Mutex::new(s)));
+        let (engine, seen, dir) = supervisor("refused", Arc::new(Mutex::new(s)), Duration::from_secs(2));
         wait_until("a start", || count(&seen, "starting") >= 1);
         wait_until("the start's view", || !engine.dropped_args().is_empty());
         let dropped = engine.dropped_args();

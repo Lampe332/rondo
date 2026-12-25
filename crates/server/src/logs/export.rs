@@ -186,7 +186,7 @@ pub fn export(
     home: Option<&str>,
     token: &str,
 ) -> Res<String> {
-    let mut out = String::from("Lorelamp Aktivitäts-Log\n=======================\n");
+    let mut out = String::from("Lampion Aktivitäts-Log\n=======================\n");
     out.push_str(&format!("{:<22} {} ({})\n", "Exportiert", fmt_ts(now_ms(), tz_min), tz_label(tz_min)));
     for (k, v) in head {
         out.push_str(&format!("{:<22} {v}\n", k));

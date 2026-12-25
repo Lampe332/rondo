@@ -1,4 +1,4 @@
-// Where this page runs: on the PC that runs Lorelamp, or on another device (a phone in the Wi-Fi,
+// Where this page runs: on the PC that runs Lampion, or on another device (a phone in the Wi-Fi,
 // the Android app). Contract with the Android app: it opens `http://<ip>:<port>/?token=…&shell=android`
 // and offers its own start page again at `http://tauri.localhost/?rescan=1` ("Anderen PC verbinden").
 
@@ -30,7 +30,7 @@ export const onOtherDevice = inApp || !LOOPBACK.test(new URL(apiUrl(""), locatio
 export const RESCAN_URL = "http://tauri.localhost/?rescan=1";
 
 /** "Zum Startbildschirm": the manifest's start address then carries this page's token (the server
- *  checks it), so Lorelamp opened from the home screen is connected at once. Only for the server that
+ *  checks it), so Lampion opened from the home screen is connected at once. Only for the server that
  *  delivered this page. */
 export function linkManifest(token: string) {
   const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');

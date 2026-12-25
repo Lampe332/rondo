@@ -1,6 +1,7 @@
 // A phone's fourth tab, "Mehr": everything the sidebar holds on a desktop and the three tabs do not
-// (personas, models, import, search, the connection) in a sheet that rises from the bottom bar. It
-// can be closed by its backdrop, the back key, or by pulling it down.
+// (groups, lorebooks, personas, models, the connection, statistics, import) in the sidebar's order,
+// in a sheet that rises from the bottom bar. It can be closed by its backdrop, the back key, or by
+// pulling it down. The search is not in it: its button is in the bar at the top.
 
 import { t } from "../i18n";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
@@ -9,7 +10,7 @@ import { Icon, type IconName } from "../ui";
 import { inApp, onOtherDevice, RESCAN_URL } from "./shell";
 import "./phone.css";
 
-type Row = { icon: IconName; name: string; note: string; href?: string; run?: () => void; log?: string };
+type Row = { icon: IconName; name: string; note: string; href: string; log?: string };
 
 /** How far (px) or how fast (px/ms) the sheet has to be pulled down to close. */
 const PULL_CLOSE = 90;
@@ -19,12 +20,11 @@ const OUT_MS = 200;
 type Props = {
   /** One of the sheet's own pages is open (personas, models): the tab shows as the current one. */
   current: boolean;
-  onSearch: () => void;
   /** The model's state, shown as the sheet's first row (the way into the tab "Modell"). */
   status: ReactNode;
 };
 
-export function MoreTab({ current, onSearch, status }: Props) {
+export function MoreTab({ current, status }: Props) {
   const [open, setOpen] = useState(false);
   const shut = useCallback(() => setOpen(false), []);
   return (
@@ -33,18 +33,15 @@ export function MoreTab({ current, onSearch, status }: Props) {
         <Icon name="more" />
         {t("shell.nav.more")}
       </button>
-      {open && <MoreSheet onClose={shut} onSearch={onSearch} status={status} />}
+      {open && <MoreSheet onClose={shut} status={status} />}
     </>
   );
 }
 
-function MoreSheet({ onClose, onSearch, status }: { onClose: () => void } & Omit<Props, "current">) {
+function MoreSheet({ onClose, status }: { onClose: () => void } & Omit<Props, "current">) {
   const dialog = useRef<HTMLDialogElement>(null);
   const pull = useRef<{ y: number; t: number; dy: number } | null>(null);
   const timer = useRef(0);
-
-  /** What to do once the sheet's own history entry is gone ("Suchen" opens the search window). */
-  const after = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const d = dialog.current;
@@ -53,10 +50,7 @@ function MoreSheet({ onClose, onSearch, status }: { onClose: () => void } & Omit
     // the sheet instead of leaving the page under it.
     if (!history.state?.phSheet) history.pushState({ ...history.state, phSheet: true }, "");
     // That step was left (back key), or another page was opened from the sheet: the sheet is done.
-    const gone = () => {
-      onClose();
-      after.current?.();
-    };
+    const gone = () => onClose();
     window.addEventListener("popstate", gone);
     window.addEventListener("hashchange", gone);
     return () => {
@@ -114,15 +108,17 @@ function MoreSheet({ onClose, onSearch, status }: { onClose: () => void } & Omit
   };
 
   const rows: Row[] = [
+    { icon: "group", name: t("group.nav"), note: t("group.more.note"), href: "#/groups" },
+    { icon: "book", name: t("lore.nav"), note: t("lore.nav.note"), href: "#/lore" },
     { icon: "persona", name: t("shell.nav.personas"), note: t("shell.more.personas.note"), href: "#/personas" },
-    { icon: "model", name: t("shell.nav.models"), note: t("shell.more.models.note"), href: "#/settings/suggestions" },
-    { icon: "upload", name: t("shell.more.import"), note: t("shell.more.import.note"), href: "#/import" },
-    { icon: "search", name: t("shell.nav.search"), note: t("shell.more.search.note"), run: onSearch },
+    { icon: "model", name: t("shell.nav.modelsFind"), note: t("shell.more.models.note"), href: "#/settings/suggestions" },
     inApp
       ? { icon: "qr", name: t("shell.nav.otherPc"), note: t("shell.more.otherPc.note"), href: RESCAN_URL, log: "Anderen PC verbinden" }
       : onOtherDevice
         ? { icon: "qr", name: t("shell.nav.connection"), note: t("shell.more.connection.note"), href: "#/settings/phone" }
         : { icon: "qr", name: t("shell.nav.phone"), note: t("shell.more.phone.note"), href: "#/settings/phone" },
+    { icon: "chart", name: t("stats.title"), note: t("stats.nav.note"), href: "#/stats" },
+    { icon: "upload", name: t("shell.more.import"), note: t("shell.more.import.note"), href: "#/import" },
   ];
 
   // Outside the bar (the bar styles its own links), on the page itself.
@@ -159,27 +155,10 @@ function MoreSheet({ onClose, onSearch, status }: { onClose: () => void } & Omit
                 </span>
               </>
             );
-            return r.href ? (
+            return (
               <a key={r.name} className="ph-row" href={r.href} data-log-label={r.log} onClick={go}>
                 {inner}
               </a>
-            ) : (
-              <button
-                key={r.name}
-                type="button"
-                className="ph-row"
-                onClick={() => {
-                  if (history.state?.phSheet) {
-                    after.current = r.run ?? null;
-                    history.back();
-                  } else {
-                    onClose();
-                    r.run?.();
-                  }
-                }}
-              >
-                {inner}
-              </button>
             );
           })}
         </nav>

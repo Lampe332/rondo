@@ -10,7 +10,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { api, charId, deleteChat, newChat, setToken } from "./api";
 import { dataDir } from "./db";
-import { expect, isPhone, test } from "./fixtures";
+import { expect, isPhone, openLook as openPanelLook, test } from "./fixtures";
 
 type Backdrop = { rev: number; dim: number; preset?: string };
 type ChatLook = { character_id: number; backdrop: { mode: string; own: Backdrop | null; character: Backdrop | null } };
@@ -45,10 +45,9 @@ async function shot(page: Page, name: string, project: string) {
   await page.screenshot({ path: join(shotsDir, `${name}-${project}.png`) });
 }
 
-const panel = (page: Page) => page.getByRole("dialog", { name: "Aussehen dieses Chats" });
+const panel = (page: Page) => page.getByRole("dialog", { name: "Zu diesem Chat" });
 async function openLook(page: Page) {
-  if (isPhone(page)) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.getByRole("button", { name: "Aussehen dieses Chats" }).click();
+  await openPanelLook(page);
   await expect(panel(page)).toBeVisible();
 }
 const forChat = (page: Page) => panel(page).getByRole("list", { name: "Hintergrund für diesen Chat" });

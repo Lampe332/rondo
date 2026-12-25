@@ -31,7 +31,8 @@ const clock = (secs: number) => `${Math.floor(secs / 60)}:${String(secs % 60).pa
 
 function ConnectPhones() {
   const [lan, setStatus] = useState<LanStatus | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(""); // of what was done here; the next look at the server leaves it
+  const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState<"" | "switch" | "code" | "cut">("");
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState(false);
@@ -48,9 +49,9 @@ function ConnectPhones() {
   const load = useCallback(async () => {
     try {
       take(await lanStatus());
-      setError("");
+      setLoadError("");
     } catch (e) {
-      setError(say(e));
+      setLoadError(say(e));
     }
   }, [take]);
 
@@ -205,9 +206,9 @@ function ConnectPhones() {
                 <p className="help">{t("system.phone.homeScreen")}</p>
               </details>
             )}
-            {error && (
+            {(error || loadError) && (
               <p className="bad" role="alert">
-                {error}
+                {error || loadError}
               </p>
             )}
           </div>

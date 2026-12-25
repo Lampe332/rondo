@@ -127,7 +127,7 @@ pub(crate) struct ManifestQuery {
 
 /// `GET /manifest.webmanifest` (outside `/api`, no token needed): the UI's web app manifest. With
 /// `?token=` of this listener (the phones' one over the LAN) its start address carries the token, so
-/// Lorelamp put on a phone's home screen opens connected. A wrong token changes nothing.
+/// Lampion put on a phone's home screen opens connected. A wrong token changes nothing.
 pub(crate) async fn get_manifest(State(st): State<AppState>, via: Option<Extension<ViaLan>>, Query(q): Query<ManifestQuery>) -> Response {
     let Some(bytes) = st.web.file("manifest.webmanifest") else { return StatusCode::NOT_FOUND.into_response() };
     let Ok(mut manifest) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return StatusCode::NOT_FOUND.into_response() };

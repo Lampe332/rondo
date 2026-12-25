@@ -41,6 +41,8 @@ mod reqlog;
 mod routes;
 mod sillytavern;
 #[cfg(test)]
+mod lorebook_tests;
+#[cfg(test)]
 mod st_tests;
 mod store;
 mod system;
@@ -152,16 +154,28 @@ pub struct Running {
     /// Phones could connect when the server had started (see `lan_url`).
     pub lan: bool,
     lan_ctl: Arc<lan::Lan>,
-    /// The model supervisor (with `manage_engine`); call `shutdown` on it when the app exits.
+    /// The model supervisor (with `manage_engine`); `closer` stops it when the app exits.
     pub engine: Option<engine::EngineHandle>,
     task: tokio::task::JoinHandle<()>,
     /// The daily backup check.
     daily: tokio::task::JoinHandle<()>,
     links: Arc<link::Sources>,
     fetch: Arc<fetch::Fetch>,
+    hub: Arc<Hub>,
 }
 
 impl Running {
+    /// What the app calls when it exits: stores the reply being written, then stops the model
+    /// server. May be called more than once.
+    pub fn closer(&self) -> impl Fn() + Send + Sync + 'static {
+        let (hub, engine) = (self.hub.clone(), self.engine.clone());
+        move || {
+            hub.stop_and_save();
+            if let Some(engine) = &engine {
+                engine.shutdown();
+            }
+        }
+    }
     pub fn local_url(&self) -> String {
         format!("http://127.0.0.1:{}/?token={}", self.addr.port(), self.token)
     }
@@ -269,6 +283,7 @@ pub async fn start(cfg: Config) -> std::io::Result<Running> {
 
     let hub = Arc::new(Hub::new(store, llama_url.clone(), log.clone()).with_idle_minute(idle_minute()));
     let engine = cfg.manage_engine.then(|| start_supervisor(&hub, &cfg, &log));
+    let for_running = hub.clone();
     // Thumbnails for pictures that have none yet (the library from before they existed).
     let (for_thumbs, thumb_log) = (hub.clone(), log.clone());
     tokio::task::spawn_blocking(move || {
@@ -331,7 +346,7 @@ pub async fn start(cfg: Config) -> std::io::Result<Running> {
             eprintln!("server error: {e}");
         }
     });
-    Ok(Running { token, addr, lan: lan_on, lan_ctl, engine, task, daily, links, fetch })
+    Ok(Running { token, addr, lan: lan_on, lan_ctl, engine, task, daily, links, fetch, hub: for_running })
 }
 
 /// Once: `engine.json` from before model profiles becomes an engine and the active profile (the
@@ -391,7 +406,7 @@ fn desired_now(hub: &Hub, data_dir: &std::path::Path) -> engine::Desired {
     // the active profile comes back as it was.
     if let Some(run) = hub.bench_run() {
         let unloaded = run.spec.is_none();
-        return engine::Desired { spec: Ok(run.spec), busy: false, unloaded };
+        return engine::Desired { spec: Ok(run.spec), busy: false, unloaded, waking: false };
     }
     let minutes = hub.store(|s| s.idle_unload_min()).unwrap_or(0);
     let unloaded = hub.idle_check(minutes);
@@ -401,7 +416,7 @@ fn desired_now(hub: &Hub, data_dir: &std::path::Path) -> engine::Desired {
         Ok(None) => engine::load_engine_json(data_dir).map(|cfg| cfg.map(|cfg| engine::LaunchSpec::from_engine_json(&cfg))),
         Err(e) => Err(e.to_string()),
     };
-    engine::Desired { spec, busy, unloaded }
+    engine::Desired { spec, busy, unloaded, waking: hub.waking() }
 }
 
 /// Where the app keeps its data (database, logs, `engine.json`); a relative `rp-app` in the

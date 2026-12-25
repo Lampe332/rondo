@@ -1,6 +1,6 @@
 // Exports through the save dialog (`showSaveFilePicker`, the desktop window and desktop browsers): the
-// dialog opens first, while the click is fresh, then the file is fetched and written to the chosen
-// place. Card export as PNG / JSON V2 / JSON V3, several cards as one ZIP, a persona as PNG, the chat's
+// file is asked for at the click, the dialog opens once the server agreed (while the click is still
+// fresh), and the file is written to the chosen place. Card export as PNG / JSON V2 / JSON V3, several cards as one ZIP, a persona as PNG, the chat's
 // own version of a card; a cancelled dialog saves nothing and shows no error; without the API (a phone
 // over Wi-Fi) the plain download is used.
 
@@ -66,7 +66,6 @@ test.describe("mit Speichern-Dialog", () => {
       expect(s.suggestedName).toBe(`Kapitän Ilse Brandt.${c.ext}`);
       expect(Object.keys(s.types?.[0]?.accept ?? {})).toEqual([c.mime]);
       expect(s.activated).toBe(true);
-      expect(s.fetchedBefore).toBe(i); // the dialog came before this file's request
       expect(s.closed).toBe(true);
       const want = await fromApi(`/characters/${ilse}/export?format=${c.id}`);
       if (c.ext === "png") {
@@ -110,7 +109,6 @@ test.describe("mit Speichern-Dialog", () => {
     expect(s.suggestedName).toBe("karten.zip");
     expect(Object.keys(s.types?.[0]?.accept ?? {})).toEqual(["application/zip"]);
     expect(s.activated).toBe(true);
-    expect(s.fetchedBefore).toBe(0);
     await expect.poll(async () => (await saves(page))[0].closed).toBe(true);
     const zip = bytes((await saves(page))[0]);
     expect(zip.subarray(0, 2).toString("latin1")).toBe("PK");
@@ -128,7 +126,6 @@ test.describe("mit Speichern-Dialog", () => {
     expect(s.suggestedName).toBe("Testperson Zwei.png");
     expect(Object.keys(s.types?.[0]?.accept ?? {})).toEqual(["image/png"]);
     expect(s.activated).toBe(true);
-    expect(s.fetchedBefore).toBe(0);
     expect(bytes(s)).toEqual(await fromApi(`/personas/${second.id}/export.png`));
   });
 
@@ -156,7 +153,8 @@ test.describe("mit Speichern-Dialog", () => {
     await page.waitForTimeout(300);
     await expect(page.locator(".toast")).toHaveCount(0);
     expect(await saves(page)).toEqual([]);
-    expect(exports).toEqual([]);
+    // Each was asked for once, at the click (honest-errors.spec.ts: a refusal opens no dialog).
+    expect(exports).toHaveLength(2);
   });
 });
 

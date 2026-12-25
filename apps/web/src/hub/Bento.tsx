@@ -3,8 +3,8 @@
 import { num } from "../api";
 import { t } from "../i18n";
 import { Icon, Portrait } from "../ui";
-import { Aura, ChatLine, CountFacts, EngineStats, LeadCard, SearchWidget, SOON, type ViewProps } from "./blocks";
-import { FigureLines, FirstSteps, Fresh, LayoutSwitch, SoonLine } from "./extras";
+import { Aura, ChatLine, CountFacts, EngineStats, LeadCard, SearchWidget, type ViewProps } from "./blocks";
+import { FigureLines, FirstSteps, Fresh, GroupLink, HomeFoot, LayoutSwitch } from "./extras";
 
 const LIB_FACES = 5; // the library tile shows this many faces, then "+n"
 const BENTO_MORE = 4; // rows in "Weitere Chats"
@@ -89,6 +89,7 @@ export function Bento({ data, notes, engine, layout, onPalette, onImport }: View
                 <Icon name="upload" small />
                 {t("system.hub.import")}
               </button>
+              <GroupLink characters={characters} className="tile-action" />
               <a className="tile-action" href="#/personas">
                 <Icon name="persona" small />
                 {t("system.hub.personas")}
@@ -104,7 +105,7 @@ export function Bento({ data, notes, engine, layout, onPalette, onImport }: View
               </button>
             </div>
           </div>
-          <SoonLine items={SOON} />
+          <HomeFoot />
         </div>
       </div>
     </div>

@@ -300,7 +300,10 @@ export function Backups() {
             {noteAt("save")}
             {loadError && (
               <p className="bad" role="alert">
-                {loadError}
+                {loadError}{" "}
+                <button type="button" className="btn sm ghost" onClick={() => void load()}>
+                  {t("system.retry")}
+                </button>
               </p>
             )}
           </div>
@@ -316,60 +319,62 @@ export function Backups() {
             ) : (
               <>
                 <Room data={data} />
-                <div className="x4-field" data-spot="backup-limit">
-                  <span className="field-label" id="x4-limit-label">
-                    {t("system.bk.limit")}
-                  </span>
-                  <div className="x4-seg" role="radiogroup" aria-labelledby="x4-limit-label">
-                    {BACKUP_LIMITS.map((l) => (
-                      <label className="x4-seg-opt" key={l}>
-                        <input
-                          type="radio"
-                          name="backup-limit"
-                          checked={data.limit_bytes === l}
-                          onChange={() => chooseLimit(l)}
-                          disabled={busy !== ""}
-                          data-log-label="Grenze für Sicherungen"
-                        />
-                        <span className="num">{limitText(l)}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                <form
-                  className="x4-field x4-older"
-                  data-spot="backup-cleanup"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    askOlder();
-                  }}
-                >
-                  <label className="field-label" htmlFor="x4-days">
-                    {t("system.bk.older")}
-                  </label>
-                  <div className="x4-older-row">
-                    <span className="x4-older-text">
-                      {t("system.bk.older.before")}
-                      <input
-                        id="x4-days"
-                        className="input num x4-days"
-                        inputMode="numeric"
-                        value={days}
-                        onChange={(e) => setDays(e.target.value)}
-                        aria-invalid={n === null}
-                        aria-describedby="x4-older-help"
-                      />
-                      {t("system.bk.older.after")}
+                <PcOnly what={t("system.bk.room.what")}>
+                  <div className="x4-field" data-spot="backup-limit">
+                    <span className="field-label" id="x4-limit-label">
+                      {t("system.bk.limit")}
                     </span>
-                    <button type="submit" className="btn x4-older-go" disabled={busy !== "" || n === null}>
-                      <Icon name="trash" small />
-                      {t("system.bk.deleteDots")}
-                    </button>
+                    <div className="x4-seg" role="radiogroup" aria-labelledby="x4-limit-label">
+                      {BACKUP_LIMITS.map((l) => (
+                        <label className="x4-seg-opt" key={l}>
+                          <input
+                            type="radio"
+                            name="backup-limit"
+                            checked={data.limit_bytes === l}
+                            onChange={() => chooseLimit(l)}
+                            disabled={busy !== ""}
+                            data-log-label="Grenze für Sicherungen"
+                          />
+                          <span className="num">{limitText(l)}</span>
+                        </label>
+                      ))}
+                    </div>
                   </div>
-                  <p className="help" id="x4-older-help">
-                    {n === null ? t("system.bk.older.bad", { max: String(MAX_DAYS) }) : t("system.bk.older.help")}
-                  </p>
-                </form>
+                  <form
+                    className="x4-field x4-older"
+                    data-spot="backup-cleanup"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      askOlder();
+                    }}
+                  >
+                    <label className="field-label" htmlFor="x4-days">
+                      {t("system.bk.older")}
+                    </label>
+                    <div className="x4-older-row">
+                      <span className="x4-older-text">
+                        {t("system.bk.older.before")}
+                        <input
+                          id="x4-days"
+                          className="input num x4-days"
+                          inputMode="numeric"
+                          value={days}
+                          onChange={(e) => setDays(e.target.value)}
+                          aria-invalid={n === null}
+                          aria-describedby="x4-older-help"
+                        />
+                        {t("system.bk.older.after")}
+                      </span>
+                      <button type="submit" className="btn x4-older-go" disabled={busy !== "" || n === null}>
+                        <Icon name="trash" small />
+                        {t("system.bk.deleteDots")}
+                      </button>
+                    </div>
+                    <p className="help" id="x4-older-help">
+                      {n === null ? t("system.bk.older.bad", { max: String(MAX_DAYS) }) : t("system.bk.older.help")}
+                    </p>
+                  </form>
+                </PcOnly>
                 {noteAt("room")}
               </>
             )}
@@ -393,7 +398,7 @@ export function Backups() {
                 </div>
               ) : (
                 <>
-                  {deletable.length > 0 && (
+                  {(picking || deletable.length > 1) && (
                     <div className={`x4-bar${picking ? " on" : ""}`} data-spot="backup-pick">
                       {picking ? (
                         <>

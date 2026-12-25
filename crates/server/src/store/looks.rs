@@ -283,7 +283,7 @@ impl Store {
         self.dir.join("backdrops")
     }
 
-    fn backdrop_path(&self, of: BackdropOf) -> PathBuf {
+    pub(super) fn backdrop_path(&self, of: BackdropOf) -> PathBuf {
         self.backdrop_dir().join(match of {
             BackdropOf::Chat(id) => format!("chat-{id}.jpg"),
             BackdropOf::Character(id) => format!("char-{id}.jpg"),

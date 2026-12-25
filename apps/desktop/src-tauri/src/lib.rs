@@ -60,12 +60,8 @@ pub fn run() {
     }
     let url: tauri::Url = running.local_url().parse().expect("valid url");
     let (nav_own, popup_own) = (url.clone(), url.clone());
-    let engine = running.engine.clone();
-    let shutdown_engine = move || {
-        if let Some(engine) = &engine {
-            engine.shutdown();
-        }
-    };
+    // Stores a reply still being written, then stops the model server.
+    let shutdown_engine = running.closer();
 
     let download_log = log.clone();
     let setup_keeper = window::Keeper::new(&rp_server::default_data_dir());
@@ -74,7 +70,7 @@ pub fn run() {
         .setup(move |app| {
             // Built hidden: `Keeper::restore` places it as remembered, then shows it in front.
             let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
-                .title("Lorelamp")
+                .title("Lampion")
                 .inner_size(1200.0, 820.0)
                 .center()
                 .visible(false)

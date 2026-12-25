@@ -47,9 +47,11 @@ impl ApiError {
     /// A refused change of a chat's messages (the codes `Hub` answers with).
     pub fn message(code: &'static str) -> ApiError {
         let status = match code {
-            "message_missing" | "chat_missing" => StatusCode::NOT_FOUND,
-            "busy" | "undo_gone" => StatusCode::CONFLICT,
+            "message_missing" | "chat_missing" | "fact_missing" => StatusCode::NOT_FOUND,
+            "busy" | "benchmark" | "undo_gone" => StatusCode::CONFLICT,
             "storage" => StatusCode::INTERNAL_SERVER_ERROR,
+            "no_model" => StatusCode::SERVICE_UNAVAILABLE,
+            "suggest_failed" => StatusCode::BAD_GATEWAY,
             crate::chat::CONTEXT_FULL => StatusCode::PAYLOAD_TOO_LARGE,
             _ => StatusCode::BAD_REQUEST,
         };

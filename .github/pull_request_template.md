@@ -1,6 +1,6 @@
 ## What and why
 
-<!-- What does this change for someone using Lorelamp? Link the issue if there is one. -->
+<!-- What does this change for someone using Lampion? Link the issue if there is one. -->
 
 ## Checks
 

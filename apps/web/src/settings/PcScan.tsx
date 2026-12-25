@@ -11,6 +11,7 @@ import { withUnit } from "../models/words";
 import { useEngineDownload, type EngineDownloadEvent, type SelfTest } from "../app/engineDownload";
 import { useModelNews } from "../app/engineEvents";
 import { PcOnly } from "../phone/Phone";
+import { onOtherDevice } from "../phone/shell";
 import { respot } from "../spot";
 import { Icon } from "../ui";
 
@@ -177,9 +178,11 @@ export function PcScan() {
           ) : scan === null ? (
             <div className="pc-empty">
               <p>{t("models.pc.notYet")}</p>
-              <button type="button" className="btn primary" onClick={() => void run()} disabled={scanning} data-spot-focus>
-                {scanning ? t("models.hf.busy") : t("models.pc.scan")}
-              </button>
+              <PcOnly what={t("models.pc.scan")}>
+                <button type="button" className="btn primary" onClick={() => void run()} disabled={scanning} data-spot-focus>
+                  {scanning ? t("models.hf.busy") : t("models.pc.scan")}
+                </button>
+              </PcOnly>
             </div>
           ) : (
             <ScanResult scan={scan} scanning={scanning} onScan={() => void run()} />
@@ -209,10 +212,14 @@ function ScanResult({ scan, scanning, onScan }: { scan: Scan; scanning: boolean;
           <b className="mm-name">{main?.name ?? gpus[0]?.name ?? t("models.pc.noGpu")}</b>
           <span className="mm-file num">{t("models.pc.scannedAt", { when: when(scan.scanned_at) })}</span>
         </div>
-        <button type="button" className="btn sm" onClick={onScan} disabled={scanning} data-spot-focus aria-label={t("models.pc.scan")}>
-          <Icon name="rewind" small />
-          {scanning ? t("models.hf.busy") : t("models.pc.rescan")}
-        </button>
+        {onOtherDevice ? (
+          <span className="help">{t("models.pc.onPc")}</span>
+        ) : (
+          <button type="button" className="btn sm" onClick={onScan} disabled={scanning} data-spot-focus aria-label={t("models.pc.scan")}>
+            <Icon name="rewind" small />
+            {scanning ? t("models.hf.busy") : t("models.pc.rescan")}
+          </button>
+        )}
       </div>
 
       <div className="pc-pick" role="group" aria-label={t("models.pc.pick")}>

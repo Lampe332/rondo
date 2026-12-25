@@ -43,3 +43,16 @@ export async function snap(page: Page, name: string, extra: Locator[] = []) {
     ],
   });
 }
+
+/** Opens the chat's panel on its tab "Aussehen". On a phone its button sits in the message field while nothing is typed there. */
+export async function openLook(page: Page) {
+  if (isPhone(page)) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.locator(".cv-panel-btn:visible, .cv-panel-box:visible").first().click();
+  await page.locator("#cv-tab-look").click();
+}
+
+/** Runs one of the actions behind "Mehr" at a message. */
+export async function messageAction(message: Locator, name: string) {
+  await message.getByRole("button", { name: "Mehr zu dieser Nachricht" }).click();
+  await message.page().getByRole("menuitem", { name }).click();
+}

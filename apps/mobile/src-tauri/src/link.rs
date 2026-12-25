@@ -1,4 +1,4 @@
-//! What the app accepts as "Lorelamp on a PC": the address from the QR code, a typed `IP:Port`,
+//! What the app accepts as "Lampion on a PC": the address from the QR code, a typed `IP:Port`,
 //! a search reply and the answer to a pairing code. Pure checks, no I/O.
 //!
 //! The app talks plain HTTP (a home network has no certificates), so every address must lie in
@@ -17,9 +17,9 @@ use url::{Host, Url};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Fail {
-    /// Not an address of Lorelamp at all (other scheme, no host, nonsense).
+    /// Not an address of Lampion at all (other scheme, no host, nonsense).
     NotALink,
-    /// An `https://` address: Lorelamp on a PC never has one.
+    /// An `https://` address: Lampion on a PC never has one.
     NotHttp,
     /// The address lies outside the local network.
     NotLocal,
@@ -31,9 +31,9 @@ pub enum Fail {
     BadCode,
     /// Nothing answers at the address.
     Unreachable,
-    /// Something answers, but it is not Lorelamp.
-    NotLorelamp,
-    /// Lorelamp answers and refuses the token (it was renewed at the PC).
+    /// Something answers, but it is not Lampion.
+    NotLampion,
+    /// Lampion answers and refuses the token (it was renewed at the PC).
     TokenRejected,
     /// Pairing: the code is wrong.
     WrongCode,
@@ -47,7 +47,7 @@ pub enum Fail {
     Storage,
 }
 
-/// A checked address of Lorelamp on a PC.
+/// A checked address of Lampion on a PC.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Link {
     pub host: Host<String>,
@@ -169,7 +169,7 @@ pub fn parse_addr(raw: &str, loopback: bool) -> Result<(Host<String>, u16), Fail
     }
     let url = Url::parse(&format!("http://{raw}/")).map_err(|_| Fail::BadAddress)?;
     let host = url.host().ok_or(Fail::BadAddress)?.to_owned();
-    // The port has to be typed: Lorelamp never listens on 80.
+    // The port has to be typed: Lampion never listens on 80.
     let port = url.port().ok_or(Fail::BadAddress)?;
     if !host_local(&host, loopback) {
         return Err(Fail::NotLocal);
@@ -187,7 +187,7 @@ pub fn parse_code(raw: &str) -> Result<String, Fail> {
     }
 }
 
-/// What to send into the network to find Lorelamp, and where it listens.
+/// What to send into the network to find Lampion, and where it listens.
 pub const DISCOVER_PORT: u16 = 47823;
 pub const DISCOVER_MESSAGE: &[u8] = b"LORELAMP_DISCOVER 1";
 
@@ -231,11 +231,11 @@ pub fn pair_token(status: u16, body: &str) -> Result<String, Fail> {
             .ok()
             .and_then(|v| v.get("token")?.as_str().map(str::to_owned))
             .filter(|t| token_ok(t))
-            .ok_or(Fail::NotLorelamp),
+            .ok_or(Fail::NotLampion),
         401 => Err(Fail::WrongCode),
         429 => Err(Fail::TooMany),
         409 => Err(Fail::LanOff),
-        _ => Err(Fail::NotLorelamp),
+        _ => Err(Fail::NotLampion),
     }
 }
 
@@ -428,12 +428,12 @@ mod tests {
     #[test]
     fn pairing_answer() {
         assert_eq!(pair_token(200, r#"{"token":"abc123"}"#).as_deref(), Ok("abc123"));
-        assert_eq!(pair_token(200, r#"{"token":""}"#), Err(Fail::NotLorelamp));
-        assert_eq!(pair_token(200, r#"{"token":"a b"}"#), Err(Fail::NotLorelamp));
-        assert_eq!(pair_token(200, "<html>"), Err(Fail::NotLorelamp));
+        assert_eq!(pair_token(200, r#"{"token":""}"#), Err(Fail::NotLampion));
+        assert_eq!(pair_token(200, r#"{"token":"a b"}"#), Err(Fail::NotLampion));
+        assert_eq!(pair_token(200, "<html>"), Err(Fail::NotLampion));
         assert_eq!(pair_token(401, r#"{"error":"wrong_code"}"#), Err(Fail::WrongCode));
         assert_eq!(pair_token(429, r#"{"error":"too_many"}"#), Err(Fail::TooMany));
         assert_eq!(pair_token(409, r#"{"error":"lan_off"}"#), Err(Fail::LanOff));
-        assert_eq!(pair_token(404, ""), Err(Fail::NotLorelamp));
+        assert_eq!(pair_token(404, ""), Err(Fail::NotLampion));
     }
 }

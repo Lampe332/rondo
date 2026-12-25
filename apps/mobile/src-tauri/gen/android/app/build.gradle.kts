@@ -18,7 +18,7 @@ android {
     compileSdk = 37
     namespace = "io.github.lampe332.lorelamp"
     defaultConfig {
-        // The app reaches Lorelamp on a PC in the home network, where only plain HTTP exists.
+        // The app reaches Lampion on a PC in the home network, where only plain HTTP exists.
         // Which addresses it may open is checked in the Rust part (src/link.rs).
         manifestPlaceholders["usesCleartextTraffic"] = "true"
         applicationId = "io.github.lampe332.lorelamp"

@@ -1,4 +1,4 @@
-/* Lorelamp. A shelf of characters and their stories, read at night.
+/* Lampion. A shelf of characters and their stories, read at night.
    - Warm near-black ground; depth by lightness only. Shadows only on what floats (toast, the
      "to the end" button). No gradients, no glass, no glow.
    - Two voices with one job each: the system sans for every control, a reading serif for names,
@@ -34,15 +34,17 @@
   --accent: #a78bfa;
   --accent-dim: #4c3d78;
   --accent-tint: #1c1630;
-  /* The Lorelamp mark (BrandMark) keeps the app icon's own colours, so the other themes take them from
-     here: the indigo tile, the flame from gold at the book to red-orange at its tips, the light pages. */
-  --mark-tile-top: #2d2856;
-  --mark-tile-bottom: #151229;
+  /* The Lampion mark (BrandMark) keeps the app icon's own colours, so the other themes take them from
+     here: the petrol tile, the lantern's paper from pale gold at the light to red-orange at its rim
+     (the --mark-flame-* tones), its cap and its rings. */
+  --mark-tile-top: #1b4a52;
+  --mark-tile-bottom: #0b222c;
   --mark-flame-core: #ffe08a;
-  --mark-flame-body: #ffab42;
-  --mark-flame-edge: #f4722e;
-  --mark-flame-tip: #dc4a24;
-  --mark-page: #fffaf0;
+  --mark-flame-body: #ffb347;
+  --mark-flame-edge: #f9822f;
+  --mark-flame-tip: #e4532a;
+  --mark-cap: #ffeec8;
+  --mark-rib: #c9480d;
   --primary-bg: #ececee;
   --primary-hover: #f7f7f8;
   --primary-ink: #09090b;
@@ -297,7 +299,7 @@ h1, h2 { font-variant-numeric: lining-nums; } /* the reading faces default to ol
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
 ::selection { background: var(--accent-dim); color: var(--text); }
-kbd { font: 500 11px/1 var(--font); padding: 3px 6px; border-radius: 5px; background: var(--raised); color: var(--muted); }
+kbd { font: 500 12px/1 var(--font); padding: 3px 6px; border-radius: 5px; background: var(--raised); color: var(--muted); }
 
 .ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .ic.sm { width: 16px; height: 16px; }
@@ -308,18 +310,11 @@ kbd { font: 500 11px/1 var(--font); padding: 3px 6px; border-radius: 5px; backgr
 .side { border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 18px 12px 12px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .brand { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; margin-bottom: 22px; border-radius: 10px; }
 .brand-mark { width: 26px; height: 26px; flex: none; }
-/* The flame of the mark flickers from its foot (BrandMark; same loop as the Android start page's logo);
-   the book in it stays still. Transform only. */
-.mark-flick { transform-box: fill-box; transform-origin: 50% 100%; animation: mark-flick 2.4s ease-in-out infinite; }
-@keyframes mark-flick {
-  0%, 100% { transform: scale(1, 1) skewX(0deg); }
-  17% { transform: scale(0.985, 1.035) skewX(-1.6deg); }
-  31% { transform: scale(1.01, 0.985) skewX(0.8deg); }
-  48% { transform: scale(0.99, 1.045) skewX(1.8deg); }
-  63% { transform: scale(1.012, 0.99) skewX(-0.6deg); }
-  81% { transform: scale(0.992, 1.025) skewX(-1.2deg); }
-}
-@media (prefers-reduced-motion: reduce) { .mark-flick { animation: none; } }
+/* The lantern of the mark swings from its cap (BrandMark; same loop as the Android start page's logo);
+   the tile stays still. Transform only. */
+.mark-sway { transform-box: fill-box; transform-origin: 50% 0; animation: mark-sway 5s ease-in-out infinite; }
+@keyframes mark-sway { 0%, 100% { transform: rotate(-1.8deg); } 50% { transform: rotate(1.8deg); } }
+@media (prefers-reduced-motion: reduce) { .mark-sway { animation: none; } }
 .brand b { font: 400 20px/1 var(--display); letter-spacing: -0.01em; }
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav a { display: flex; align-items: center; gap: 11px; height: 38px; padding: 0 10px; border-radius: 10px; color: var(--muted); font-weight: 500; transition: background-color .15s, color .15s; }
@@ -389,7 +384,7 @@ kbd { font: 500 11px/1 var(--font); padding: 3px 6px; border-radius: 5px; backgr
 .page { padding: 36px var(--gutter) 64px; max-width: var(--page-max); margin-inline: auto; }
 .page.narrow { max-width: 960px; } /* a list of a few columns does not span the canvas */
 /* Forms and the chats of one character stop at the narrow width; their header follows (see .chat-head). */
-.chat-main:has(.chats-page, .page.set) { --page-max: var(--page-narrow); }
+.chat-main:has(.chats-page, .page.set, .page.logs) { --page-max: var(--page-narrow); }
 .title-row { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; min-height: var(--ctl); }
 h1 { font: 400 var(--h1)/1.15 var(--display); letter-spacing: -0.015em; }
 .title-row .sub { color: var(--muted); }
@@ -472,6 +467,11 @@ section > h2.sec { margin: 44px 0 14px; }
 .chat-row .r { text-align: right; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .chat-row .r small { display: block; color: var(--faint); font-size: 12px; margin-top: 2px; }
 .row-actions { display: flex; gap: 2px; color: var(--faint); }
+/* With a mouse a row shows its menu only; the shortcuts beside it come with the pointer or the focus. */
+@media (hover: hover) {
+  .chat-row .row-actions > .icon-btn:not([aria-haspopup="menu"]) { opacity: 0; transition: opacity .15s, background-color .15s, color .15s; }
+  .chat-row:hover .row-actions > .icon-btn, .chat-row:focus-within .row-actions > .icon-btn { opacity: 1; }
+}
 .rename { display: grid; gap: 6px; min-width: 0; }
 .rename .input { font: 400 17px/1 var(--display); height: 40px; }
 .chat-list[aria-busy] .chat-row { min-height: 72px; }
@@ -588,6 +588,16 @@ a.resume:hover > .btn .ic { transform: translateX(3px); }
 .chat-head h1 { font-size: var(--h1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-head .t > span { color: var(--muted); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .head-tools { display: flex; gap: 8px; flex: none; }
+/* The picture and its previews go under each other before they push the form out of a narrow window. */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .page.set .pic-row { display: flex; flex-wrap: wrap; min-width: 0; }
+  .page.set .pic-row > * { min-width: 0; max-width: 100%; }
+}
+/* A narrow window beside the sidebar: the name keeps its line, what can be done with the figure goes under it. */
+@media (min-width: 768px) and (max-width: 999px) {
+  .char-head:not(.settings-head) .chat-head { flex-wrap: wrap; row-gap: 14px; }
+  .char-head .chat-head > .head-tools { flex: 1 0 100%; flex-wrap: wrap; }
+}
 .tabs { display: flex; gap: 28px; box-shadow: inset 0 -1px 0 hsl(var(--h, 30) var(--hue-line)); min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .tabs::-webkit-scrollbar { display: none; }
 @media (max-width: 520px) { .tabs { gap: 20px; } .tabs a { flex: none; } }
@@ -613,6 +623,7 @@ a.resume:hover > .btn .ic { transform: translateX(3px); }
 @container (max-width: 820px) {
   .chat-tools .hide-sm { display: none; }
   .chat-tools .btn.sm { width: 44px; padding: 0; }
+  .chat-new { display: none; } /* the figure's page has it too */
 }
 @container (max-width: 600px) {
   .chat-tools .cp-text { display: none; }
@@ -933,7 +944,7 @@ a.resume:hover > .btn .ic { transform: translateX(3px); }
 .pc-variants legend { padding: 0; margin-bottom: 6px; }
 .pc-choice-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pc-choice-head b { font-weight: 500; }
-.pc-choice .tag { height: 20px; font-size: 11.5px; background: var(--raised); }
+.pc-choice .tag { height: 20px; font-size: 12px; background: var(--raised); }
 .pc-choice-size { color: var(--faint); font-size: 12px; }
 .choice.off { opacity: .55; cursor: not-allowed; }
 .choice.off:hover { box-shadow: inset 0 0 0 1px var(--field-line); }
@@ -951,7 +962,7 @@ select.input { padding-right: 10px; cursor: pointer; }
 .tag.fit-fits { background: var(--raised); color: var(--positive); font-weight: 500; }
 .tag.fit-cpu_help { background: var(--pill-warn-bg); color: var(--pill-warn-ink); font-weight: 500; }
 .tag.fit-too_big { background: var(--negative-tint); color: var(--negative); font-weight: 500; }
-.tag.ms-restart { height: 20px; padding: 0 8px; font-size: 11.5px; font-weight: 500; margin-left: 8px; vertical-align: 1px; }
+.tag.ms-restart { height: 20px; padding: 0 8px; font-size: 12px; font-weight: 500; margin-left: 8px; vertical-align: 1px; }
 .tag.ms-restart.on { background: var(--pill-warn-bg); color: var(--pill-warn-ink); }
 .ms-sub { margin: 6px 0 -4px; font-size: 15px; font-weight: 600; }
 .input.ms-select { height: 34px; background: var(--surface); padding-left: 10px; }
@@ -1094,7 +1105,7 @@ select.input { padding-right: 10px; cursor: pointer; }
 .mx-std { display: inline-flex; align-items: center; justify-content: center; height: 32px; font-size: 12.5px; color: var(--faint); }
 .btn.mx-reset { padding: 0 10px; gap: 5px; color: var(--text); }
 .mx-range { width: 100%; height: 24px; margin: 0; accent-color: var(--text); cursor: pointer; }
-.mx-ticks { display: flex; justify-content: space-between; margin-top: -6px; font-size: 11.5px; color: var(--faint); }
+.mx-ticks { display: flex; justify-content: space-between; margin-top: -6px; font-size: 12px; color: var(--faint); }
 .mx-two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; }
 .mx-two > .mx-knob-top { display: grid; gap: 8px; align-content: start; }
 .mx-two .input.mx-select { width: 100%; }
@@ -1150,6 +1161,14 @@ select.input { padding-right: 10px; cursor: pointer; }
 .side-tidy .recent .av { width: 24px; height: 24px; font-size: 11px; }
 .side-tidy .rc-sub { display: none; }
 .side-tidy .side-foot { padding-top: 10px; }
+/* A low window: every place of the menu stays in reach, the last chats give way first. */
+@media (max-height: 800px) {
+  .side-tidy .recent a:nth-child(n + 3) { display: none; }
+}
+@media (max-height: 720px) {
+  .side-tidy .nav a { height: 30px; }
+  .side-tidy .side-group { margin-top: 9px; }
+}
 
 /* ---------- Quick actions (Ctrl+K): a window over a scrim, or the command line of layout D ---------- */
 .search-widget { display: inline-flex; align-items: center; gap: 10px; height: var(--ctl); min-width: 240px; padding: 0 7px 0 14px; border-radius: 999px; background: var(--surface); color: var(--faint); transition: background-color .15s, color .15s; }
@@ -1261,7 +1280,14 @@ select.input { padding-right: 10px; cursor: pointer; }
 .lead-card { display: grid; grid-template-columns: var(--lead-pic) minmax(0, 1fr); gap: 28px; padding: 18px; border-radius: var(--radius-card); background: hsl(var(--h, 30) var(--hue-field)); transition: background-color .2s; }
 .lead-card:hover { background: hsl(var(--h, 30) var(--hue-field-hover)); }
 .lead-card .pic, .t-lead .pic { width: var(--lead-pic); height: auto; aspect-ratio: 3 / 4; border-radius: var(--radius-inner); font-size: 72px; }
+/* A group's picture: its figures side by side; the picture's own `display` would show only the first. */
+.pic.pic.pic.gr-share { display: flex; }
+.pic.pic.gr-share > .gr-one { height: auto; align-self: stretch; font-size: .55em; }
 .lead-text blockquote { flex: none; }
+/* A tall lead is filled by the story: a larger voice, more lines, in the middle between name and button. */
+@media (min-width: 768px) {
+  .lead-text blockquote { font-size: clamp(20px, 0.55vw + 14px, 27px); -webkit-line-clamp: 6; margin-block: auto; }
+}
 .dash-col { display: grid; gap: 12px; min-width: 0; }
 .dash-side, .dash-measure, .dash-figs { padding: 16px 8px 8px; border-radius: var(--radius-card); background: var(--surface); }
 .dash-measure { padding: 16px 18px 18px; }
@@ -1468,7 +1494,7 @@ a.t-lead:hover { background: hsl(var(--h, 30) var(--hue-field-hover)); }
 .cmd-lead-text { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-top: 2px; }
 .cmd-lead .cl-head b { font: 400 clamp(21px, 0.4vw + 14px, 27px)/1.2 var(--display); color: hsl(var(--h, 30) var(--hue-name)); }
 .cmd-lead .cl-head span { font-size: 13.5px; }
-.cmd-lead-quote { margin: 0; font: clamp(17px, 0.3vw + 11.5px, 20px)/1.5 var(--read); color: var(--story); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; text-wrap: pretty; }
+.cmd-lead-quote { margin: 0; font: clamp(17px, 0.3vw + 12px, 20px)/1.5 var(--read); color: var(--story); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; text-wrap: pretty; }
 .cmd-lead .meta { font-size: 13px; color: var(--faint); }
 .cmd-lead .btn-row { margin-top: 4px; }
 .cmd-panel .chat-lines { padding: 0 2px; }
@@ -1487,18 +1513,19 @@ a.t-lead:hover { background: hsl(var(--h, 30) var(--hue-field-hover)); }
 .cmd-fig .fig-tags { margin-top: 2px; }
 .cmd-fig-new { margin-top: 4px; }
 .cmd-chars .add-card { margin-top: 8px; width: 100%; min-height: 84px; }
-/* Planned places as a quiet dashed list with what each will do. Nothing to press. */
-.cmd-soon-list { list-style: none; margin: 0; padding: 6px; display: grid; border-radius: var(--radius-card); border: 1px dashed var(--field-line); }
-.cmd-soon-item { display: grid; grid-template-columns: 18px auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 44px; padding: 6px 12px; font-size: clamp(14px, 0.1vw + 12px, 15px); color: var(--faint); cursor: default; }
-.cmd-soon-item b { font-weight: 500; color: var(--muted); }
-.cmd-soon-item span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Beside the chats on a small screen the figures' text needs the width: the new chat is its plus. */
+@media (min-width: 1280px) and (max-width: 1599px) {
+  .btn.cmd-fig-new { width: 38px; padding: 0; }
+  html[data-form="tablet"] .btn.cmd-fig-new { width: 48px; }
+  .cmd-fig-new .hide-sm { display: none; }
+}
 @media (min-width: 1280px) {
   .cmd-page { max-width: var(--page-max); }
   .cmd-head { grid-template-columns: minmax(0, 1fr) clamp(340px, 15vw + 150px, 540px); gap: clamp(24px, 2vw, 48px); align-items: end; }
-  /* The last chats on the left over both rows; the figures and the planned places stacked at the right. */
+  /* The last chats on the left over both rows; the figures at the right. */
   .cmd-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); grid-template-rows: auto 1fr; column-gap: clamp(24px, 2vw, 48px); align-items: start; }
   .cmd-grid > .cmd-recent { grid-row: 1 / span 2; }
-  .cmd-grid > :is(.cmd-chars, .cmd-soon) { grid-column: 2; }
+  .cmd-grid > .cmd-chars { grid-column: 2; }
 }
 
 /* ---------- Start layouts A, B, D: the backdrop and the figures ---------- */
@@ -1828,8 +1855,11 @@ a.t-lead:hover { background: hsl(var(--h, 30) var(--hue-field-hover)); }
   .lead-card, .t-lead { grid-template-columns: 88px minmax(0, 1fr); gap: 14px 16px; padding: 14px; }
   .lead-card .pic, .t-lead .pic { width: 88px; height: 117px; font-size: 40px; }
   .lead-text { display: contents; }
-  .lead-text .who { grid-column: 2; grid-row: 1; align-self: center; }
-  .lead-text blockquote { grid-column: 1 / -1; font-size: 17px; -webkit-line-clamp: 3; }
+  .lead-card .pic, .t-lead .pic { grid-row: 1 / span 2; }
+  .lead-card, .t-lead { grid-template-rows: auto 1fr; row-gap: 6px; }
+  .lead-text .who { grid-column: 2; grid-row: 1; }
+  .lead-text blockquote { grid-column: 2; grid-row: 2; align-self: start; font-size: 16px; -webkit-line-clamp: 4; }
+  .lead-foot { margin-top: 10px; }
   .lead-foot { grid-column: 1 / -1; }
   .lead-foot .btn { height: 46px; flex: 1 1 100%; }
   .mini-chat { min-height: 56px; }
@@ -1906,8 +1936,6 @@ a.t-lead:hover { background: hsl(var(--h, 30) var(--hue-field-hover)); }
   .cmd-fig { padding: 10px; gap: 8px; }
   .cmd-fig-open { grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
   .btn.cmd-fig-new { width: 44px; height: 44px; padding: 0; margin-top: 0; }
-  .cmd-soon-item { grid-template-columns: 18px minmax(0, 1fr); gap: 2px 12px; padding: 8px 10px; }
-  .cmd-soon-item span { grid-column: 2; white-space: normal; font-size: 13px; }
 }
 
 /* ---------- Bisher: the old order on the backdrop of A–D ---------- */
@@ -2193,7 +2221,7 @@ a.t-lead:hover { background: hsl(var(--h, 30) var(--hue-field-hover)); }
 .cp-pin { position: absolute; right: -4px; bottom: -3px; width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: var(--ground); box-shadow: 0 0 0 2px var(--raised); }
 .cp-pin .ic { width: 11px; height: 11px; stroke-width: 2.2; }
 .cp-text { display: grid; min-width: 0; line-height: 1.25; }
-.cp-text small { font-size: 11.5px; color: var(--faint); white-space: nowrap; }
+.cp-text small { font-size: 12px; color: var(--faint); white-space: nowrap; }
 .cp-text b { font-weight: 500; font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-persona > .ic { color: var(--faint); transition: transform .2s var(--ease-out); }
 .chat-persona[aria-expanded="true"] > .ic { transform: rotate(180deg); }
@@ -2586,6 +2614,17 @@ button.tag-chip:active { transform: scale(.97); }
 .tag-chip.on { background: var(--active); color: var(--text); }
 .tag-chip .num { color: var(--faint); font-size: 12px; font-weight: 400; }
 .cc-star { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 999px; background: var(--scrim); color: var(--text); transition: opacity .15s, color .15s, transform .12s var(--ease-out); }
+/* Into the chat with one press, at the foot of the picture (3 : 4, a margin in % counts from the width). */
+.cc-go { position: absolute; top: 0; right: 8px; margin-top: calc(133.333% - 52px); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 999px; background: var(--scrim); color: var(--text); transition: opacity .15s, background-color .15s, color .15s, transform .12s var(--ease-out); }
+.cc-go:hover { background: var(--primary-bg); color: var(--primary-ink); }
+.cc-go:active { transform: scale(.92); }
+@media (hover: hover) {
+  .cc-go { opacity: 0; }
+  .cc:hover .cc-go, .cc:focus-within .cc-go { opacity: 1; }
+}
+.grid-chars .cc .body b { color: hsl(var(--h, 30) var(--hue-name)); }
+.lib-search kbd { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+@media (hover: none) { .lib-search kbd { display: none; } }
 .cc-star:active { transform: scale(.9); }
 .cc-star.on { color: var(--accent); }
 @media (hover: hover) {
@@ -2682,6 +2721,7 @@ button.tag-chip:active { transform: scale(.97); }
 .lib-compact .cc .meta { display: none; }
 .lib-compact .cc-star { width: 30px; height: 30px; top: 6px; right: 6px; }
 .lib-compact .cc-star::after { content: ""; position: absolute; inset: -7px; }
+.lib-compact .cc-go { right: 4px; margin-top: calc(133.333% - 48px); }
 .lib-compact .cc-check { top: 8px; right: 8px; }
 .lib-compact .cc-menu { padding: 0 10px; gap: 6px; }
 .lib-compact .cc-menu .btn { padding: 0 8px; font-size: 13px; }
@@ -2703,6 +2743,9 @@ button.tag-chip:active { transform: scale(.97); }
 .lib-tag-more { flex: none; color: var(--faint); font-size: 12.5px; line-height: 24px; }
 .lib-when { width: 132px; text-align: right; color: var(--faint); font-size: 13px; white-space: nowrap; }
 .lib-list .cc-star { top: 50%; right: 12px; translate: 0 -50%; background: none; color: var(--faint); }
+.lib-list .cc:has(.cc-go) .cc-open { padding-right: 112px; }
+.lib-list .cc-go { top: 50%; right: 56px; margin-top: 0; translate: 0 -50%; opacity: 1; background: none; color: var(--faint); }
+.lib-list .cc-go:hover { background: var(--primary-bg); color: var(--primary-ink); }
 .lib-list .cc-star:hover { background: var(--active); color: var(--accent); }
 .lib-list .cc-star.on { color: var(--accent); }
 @media (hover: hover) { .lib-list .cc-star:not(.on) { opacity: 1; } }
@@ -2791,4 +2834,17 @@ button.tag-chip:active { transform: scale(.97); }
 @media (max-width: 767px) {
   .r2-problem { padding: 12px; }
   .r2-problem .btn, .r2-port .btn, .r2-port-input { min-height: 44px; }
+}
+
+/* ---------- A tablet's rail with every place of the menu ---------- */
+/* Sideways a tablet has about 750 px of height: rows of 50 px, and the last chats only where they fit. */
+@media (max-height: 1040px) {
+  html[data-form="tablet"] .tb-rail .tb-brand { height: 48px; margin-bottom: 0; }
+  html[data-form="tablet"] .tb-rail .tb-item { min-height: 50px; padding: 2px 0; gap: 1px; }
+  html[data-form="tablet"] .tb-rail .tb-item-ic { height: 28px; }
+  html[data-form="tablet"] .tb-rail .persona-btn { height: 48px; }
+  html[data-form="tablet"] .tb-rail .tb-foot { padding-top: 4px; }
+}
+@media (max-height: 900px) {
+  html[data-form="tablet"] .tb-rail .tb-recent { display: none; }
 }

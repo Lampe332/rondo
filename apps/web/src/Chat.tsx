@@ -1,11 +1,18 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { chatName, chatPersonaId, copyText, errorText, num, setSwipe, type CharInfo, type ChatInfo, type EngineStatus, type Msg, type Persona } from "./api";
+import { chatName, chatPersonaId, copyText, errorText, num, setSwipe, type CharInfo, type ChatInfo, type EngineStatus, type Group, type Msg, type Persona } from "./api";
 import { flushSync } from "react-dom";
 import { numberFormat, t } from "./i18n";
 import { rich } from "./i18n/rich";
 import { useFormFactor } from "./app/formfactor";
 import { Backdrop, Stage } from "./chat/Stage";
 import { LookPanel, LookPanelLoading } from "./chat/LookPanel";
+import { MoreMenu, type MenuItem } from "./chat/Menu";
+import { useChatPanel } from "./chat/panel";
+import { SidePanel } from "./chat/SidePanel";
+import { LorePanel } from "./lore/LorePanel";
+import { giveBack, heldSent, holdSent, loadDraft, saveDraft, useDraftBack } from "./chat/draft";
+import { stopReading } from "./voice/player";
+import { ReadingBar, SpeakButtons, VoiceChat, VoicePanel } from "./voice/VoiceChat";
 import { lookProps, messageTime, resolve, shownBackdrop, useChatLook, useReducedMotion, useStage, useStageSide } from "./chat/look";
 import { MessageActions, type Actions, type Write } from "./chat/MessageActions";
 import { PRESETS, presetThumbUrl } from "./chat/presets";
@@ -15,11 +22,20 @@ import { continueReply, regenerate, writeError } from "./chat/write";
 import "./chat/chat.css";
 import { sendsMessage, useGeneral } from "./general/store";
 import { CHAT_FIND_EVENT, onJump, takeJump } from "./jump";
+import { DroppedHint, MemoryPanel } from "./memory/MemoryPanel";
+import { placeSuggestion, useMemory, useSuggest, type Memory } from "./memory/store";
+import { RememberTray, SuggestButton, SuggestTray, useRemember } from "./memory/Tray";
 import { ChatPersona } from "./persona/ChatPersona";
 import { fold } from "./search";
 import { ChatFigure } from "./tablet/ChatFigure";
 import { heldFigure, useFigureShown } from "./tablet/data";
 import { useVariantSwipe } from "./tablet/swipe";
+import { authorId, nameList, type Face } from "./group/data";
+import { Stack } from "./group/Faces";
+import { GroupFigure } from "./group/GroupFigure";
+import { Manage } from "./group/Manage";
+import { MemberBar } from "./group/MemberBar";
+import { useGroupChat, type GroupChat } from "./group/useGroupChat";
 import { hueStyle, Icon, Portrait } from "./ui";
 import { useWindow } from "./virtual";
 
@@ -31,15 +47,25 @@ export type ChatState = {
   generating: number | null;
   /** A reply being written again: the text it had, shown faded until the first new word arrives. */
   prior?: { id: number; text: string };
+  /** The members when several figures are in this chat, else null. */
+  group?: Group | null;
 };
+
+const NOBODY: CharInfo[] = [];
 
 type Props = {
   chat: ChatState | null;
+  /** Every figure of the library: the faces of a group's members. */
+  characters?: CharInfo[];
+  /** Gives the chat a name (the members dialog of a group). */
+  onRename?: (title: string) => void;
   /** All personas and the active one: who wrote your messages, and who you play as here. */
   personas: Persona[];
   activePersonaId: number | null;
   /** Binds this chat to a persona; null = it follows the active one again. */
   onPersona: (id: number | null) => void;
+  /** "Neuer Chat" with the same character. */
+  onNew: (characterId: number) => void;
   engine: EngineStatus;
   /** Why the model is not running, if the app knows. */
   engineNote: string;
@@ -49,7 +75,8 @@ type Props = {
   /** The model is writing (in this chat or another one). */
   busy: boolean;
   notice: string;
-  onSend: (text: string) => void;
+  /** False: the message did not go out, its text stays in the field. */
+  onSend: (text: string) => boolean;
   onStop: () => void;
   /** Replaces the text of a message; resolves to whether it was saved. */
   onEdit: (id: number, text: string) => Promise<boolean>;
@@ -202,7 +229,10 @@ function Variants({ id, at, total, locked, onNew, newWait = false }: { id: numbe
 
 type MessageProps = {
   m: Msg;
-  who: CharInfo;
+  who: Face;
+  /** In a group: the figure's own hue, and whether it wrote the message before this one too. */
+  inGroup?: boolean;
+  same?: boolean;
   /** Your message: the persona it was written as (old ones: who you play as here now). */
   me: Persona | undefined;
   streaming: boolean;
@@ -238,7 +268,7 @@ type MessageProps = {
   onSaveAgain: () => void;
 };
 
-const Message = memo(function Message({ m, who, me, streaming, draft, locked, canRewind, last, copied, act, words, hit, flash, animate, write, writeNote, times, fresh, prior, again, onSaveAgain }: MessageProps) {
+const Message = memo(function Message({ m, who, inGroup = false, same = false, me, streaming, draft, locked, canRewind, last, copied, act, words, hit, flash, animate, write, writeNote, times, fresh, prior, again, onSaveAgain }: MessageProps) {
   const mine = m.role === "user";
   const tm = m.timings;
   const time = times && m.at ? <time dateTime={new Date(m.at * 1000).toISOString()} className="msg-time num">{messageTime(m.at)}</time> : null;
@@ -247,9 +277,10 @@ const Message = memo(function Message({ m, who, me, streaming, draft, locked, ca
   const timings = tm && { speed: tm.tok_s.toFixed(0), predicted: tm.predicted, processed: tm.processed, cached: tm.cached };
   return (
     <article
-      className={`msg ${mine ? "user" : "ai"}${last ? " last" : ""}${hit ? " hit" : ""}${flash ? " flash" : ""}${fresh ? " cv-new" : ""}${rewriting ? " cv-rewrite" : ""}`}
+      className={`msg ${mine ? "user" : "ai"}${last ? " last" : ""}${hit ? " hit" : ""}${flash ? " flash" : ""}${fresh ? " cv-new" : ""}${rewriting ? " cv-rewrite" : ""}${same ? " gr-same" : ""}`}
       data-msg={m.id}
-      aria-label={mine ? t("chat.msg.mine") : t("chat.msg.theirs")}
+      style={inGroup && !mine ? hueStyle(who.name) : undefined}
+      aria-label={mine ? t("chat.msg.mine") : inGroup ? t("group.msg", { name: who.name }) : t("chat.msg.theirs")}
     >
       {mine ? (
         <header className="msg-head">
@@ -294,7 +325,9 @@ const Message = memo(function Message({ m, who, me, streaming, draft, locked, ca
             </p>
           )}
           {/* Every action of a message lives in chat/MessageActions.tsx; a further one goes there. */}
-          <MessageActions m={m} locked={locked} canRewind={canRewind} copied={copied} write={write} act={act} />
+          <MessageActions m={m} locked={locked} canRewind={canRewind} copied={copied} write={write} act={act}>
+            {!mine && <SpeakButtons m={m} characterId={who.id} />}
+          </MessageActions>
           {writeNote && (
             <p className="cv-write-note" role="alert">
               {writeNote}
@@ -305,26 +338,6 @@ const Message = memo(function Message({ m, who, me, streaming, draft, locked, ca
     </article>
   );
 });
-
-/** The unsent text of each chat stays on this device until it is sent, across reloads and chat changes. */
-const draftKey = (chatId: number) => `rp-draft:${chatId}`;
-
-function loadDraft(chatId: number): string {
-  try {
-    return localStorage.getItem(draftKey(chatId)) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function saveDraft(chatId: number, text: string) {
-  try {
-    if (text) localStorage.setItem(draftKey(chatId), text);
-    else localStorage.removeItem(draftKey(chatId));
-  } catch {
-    // Private windows and blocked storage: the draft lives as long as the page.
-  }
-}
 
 /** The ready-made backdrops of "Aussehen" are fetched once the pointer or the focus reaches its
  *  button, so the panel opens with its pictures in place (over Wi-Fi they take a moment). */
@@ -351,6 +364,8 @@ const NEAR_END = 80;
 /** The slim bar over a chat: who, which story, and the two ways into the card. */
 type BarProps = {
   chat: ChatState | null;
+  group?: GroupChat | null;
+  onManage?: () => void;
   unsaved: boolean;
   onBack: () => void;
   personas: Persona[];
@@ -361,9 +376,14 @@ type BarProps = {
   /** The character's picture is shown large; the picture in the bar switches it. */
   stage?: boolean;
   onStage?: (on: boolean) => void;
-  /** "Aussehen" of this chat is open; the button opens and closes it. */
-  lookOpen?: boolean;
-  onLook?: () => void;
+  /** The panel of this chat is open; the button opens and closes it. */
+  panelOpen?: boolean;
+  onPanel?: () => void;
+  /** Starts another chat with the same character. */
+  onNew?: (characterId: number) => void;
+  /** What the character remembers; the hint shows once old messages dropped out. */
+  mem?: Memory | null;
+  onMemory?: () => void;
 };
 
 /** From this share of the context on, the meter shows the warning colour. */
@@ -412,13 +432,28 @@ function ContextMeter({ messages, ctx: total }: { messages: Msg[]; ctx: number |
   );
 }
 
-function ChatBar({ chat, unsaved, onBack, personas, activePersonaId, onPersona, ctx, onFind, stage = false, onStage, lookOpen = false, onLook }: BarProps) {
+function ChatBar({ chat, group = null, onManage, unsaved, onBack, personas, activePersonaId, onPersona, ctx, onFind, stage = false, onStage, panelOpen = false, onPanel, onNew, mem = null, onMemory }: BarProps) {
   const c = chat?.character;
   const ctxUse = chat ? contextUse(chat.messages, ctx) : null;
   // A new reply counts once its first word is there (one written again was counted already).
   const count = chat
     ? chat.messages.filter((m) => m.id !== chat.generating || m.content.trim() !== "" || chat.prior?.id === m.id || m.timings != null || (m.swipes?.length ?? 0) > 0).length
     : 0;
+  // A group without a name of its own is already called by its figures.
+  const names = group && nameList(group.members.map((m) => m.name));
+  const subtitle = group ? (names === group.title ? "" : names) : chat ? chatName(chat.chat) : "";
+  // What is needed now and then: this chat's own copy of the card, the character's card that every
+  // chat starts from (or the group's figures), and another chat.
+  const rest: MenuItem[] = [];
+  const ownCard = !group && !!chat?.chat.custom_card;
+  if (chat && c) {
+    if (group) rest.push({ key: "group", icon: "group", label: t("group.manage"), run: onManage });
+    else {
+      rest.push({ key: "card", icon: "sliders", label: ownCard ? t("chat.bar.ownCardShort") : t("chat.bar.cardForChat"), note: t("chat.more.card"), href: `#/chat/${chat.chatId}/card` });
+      rest.push({ key: "figure", icon: "card", label: t("chat.bar.editFigureShort"), note: t("chat.more.figure"), mark: unsaved ? t("chat.bar.unsaved") : undefined, href: `#/char/${c.id}/settings` });
+    }
+    if (onNew && !group) rest.push({ key: "new", icon: "plus", label: t("chat.more.new"), note: t("chat.more.newWith", { name: c.name }), run: () => onNew(c.id) });
+  }
   return (
     <header className="chat-bar">
       <button className="icon-btn back" onClick={onBack} aria-label={t("chat.bar.back")} title={t("chat.bar.back")}>
@@ -431,20 +466,28 @@ function ChatBar({ chat, unsaved, onBack, personas, activePersonaId, onPersona, 
               type="button"
               className="cv-av"
               aria-pressed={stage}
-              aria-label={t("chat.bar.stage", { name: c.name })}
+              aria-label={t("chat.bar.stage", { name: group ? group.speaker.name : c.name })}
               title={stage ? t("chat.bar.stageHide") : t("chat.bar.stageShow")}
               onClick={() => onStage(!stage)}
             >
-              <Portrait who={c} className="av" />
+              {group ? <Stack faces={group.members} max={3} /> : <Portrait who={c} className="av" />}
             </button>
+          ) : group ? (
+            <Stack faces={group.members} max={3} />
           ) : (
             <Portrait who={c} className="av" />
           )}
           <div className="t">
-            <h1>{c.name}</h1>
+            <h1>{group ? group.title : c.name}</h1>
             <span className="num">
               {ctxUse && <span className={`ctx-inline${ctxUse.warn ? " warn" : ""}`}>{t("chat.ctx.inline", { pct: ctxUse.pct })} · </span>}
-              <span className="chat-name">{chatName(chat.chat)}</span> · {t("chat.messages", { n: count })}
+              {onMemory && <DroppedHint mem={mem} onOpen={onMemory} />}
+              {subtitle && (
+                <>
+                  <span className="chat-name">{subtitle}</span> ·{" "}
+                </>
+              )}
+              {t("chat.messages", { n: count })}
             </span>
           </div>
           <ContextMeter messages={chat.messages} ctx={ctx} />
@@ -454,32 +497,13 @@ function ChatBar({ chat, unsaved, onBack, personas, activePersonaId, onPersona, 
                 <Icon name="search" small />
               </button>
             )}
-            {onLook && (
-              <button className="icon-btn cv-look-btn" onClick={onLook} {...warmProps} aria-expanded={lookOpen} aria-label={t("chat.look.open")} title={t("chat.look.open.title")}>
-                <Icon name="palette" small />
+            {onPanel && (
+              <button className="icon-btn cv-panel-btn" onClick={onPanel} {...warmProps} aria-expanded={panelOpen} aria-label={t("chat.panel.title")} title={t("chat.panel.open")}>
+                <Icon name="layout" small />
               </button>
             )}
             <ChatPersona personas={personas} activeId={activePersonaId} bound={chat.chat.persona_id} onBind={onPersona} />
-            {/* Two different cards: this chat's own copy, and the character's card that every chat starts from. */}
-            <a
-              className={`btn sm${chat.chat.custom_card ? " on" : ""}`}
-              href={`#/chat/${chat.chatId}/card`}
-              aria-label={chat.chat.custom_card ? t("chat.bar.ownCard") : t("chat.bar.adaptCard")}
-              title={t("chat.bar.cardTitle")}
-            >
-              <Icon name="sliders" small />
-              <span className="hide-sm">{chat.chat.custom_card ? t("chat.bar.ownCardShort") : t("chat.bar.cardForChat")}</span>
-            </a>
-            <a
-              className="btn sm ghost has-dot"
-              href={`#/char/${c.id}/settings`}
-              aria-label={t("chat.bar.editFigure")}
-              title={t("chat.bar.editFigure.title")}
-            >
-              <Icon name="card" small />
-              <span className="hide-sm">{t("chat.bar.editFigureShort")}</span>
-              {unsaved && <i className="unsaved" title={t("chat.bar.unsaved")} />}
-            </a>
+            <MoreMenu label={t("chat.more.chat")} title={t("chat.more")} items={rest} mark={unsaved && !group ? t("chat.bar.unsaved") : undefined} />
           </div>
         </>
       ) : (
@@ -491,8 +515,15 @@ function ChatBar({ chat, unsaved, onBack, personas, activePersonaId, onPersona, 
   );
 }
 
-export function Chat({ chat, personas, activePersonaId, onPersona, engine, engineNote, unloaded = false, online, busy, notice, onSend, onStop, onEdit, onRewind, onFork, onBack, unsaved, ctx }: Props) {
+export function Chat({ chat, characters = NOBODY, onRename, personas, activePersonaId, onPersona, engine, engineNote, unloaded = false, online, busy: busyAnywhere, notice, onSend, onStop: stopModel, onEdit, onRewind, onFork, onBack, onNew, unsaved, ctx }: Props) {
+  /** Stops the answer and the voice reading it. */
+  const onStop = () => {
+    stopReading();
+    stopModel();
+  };
   const [text, setText] = useState("");
+  const group = useGroupChat(chat, characters);
+  const [managing, setManaging] = useState(false);
   const sendKey = useGeneral().value.send_key;
   // The search in this chat: the bar is open while `find` is a string; `findAt` is the hit shown.
   const [find, setFind] = useState<string | null>(null);
@@ -511,6 +542,7 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
   const input = useRef<HTMLTextAreaElement>(null);
   const pinned = useRef(true); // follow new text only while the reader is at the end
   const lastTop = useRef(0); // scroll position at the last scroll event
+  const lastHeight = useRef(0);
   // How this chat looks: reading settings (the app's, and what this chat changes), backdrop, large picture.
   const { view: lookView, setLook, setFrame, reload: reloadLook } = useChatLook(chat?.chatId);
   const [stage, setStage] = useStage();
@@ -519,8 +551,17 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
   const tablet = useFormFactor() === "tablet";
   const [figure, setFigure] = useFigureShown();
   useVariantSwipe(stream, tablet && !!chat);
-  const [lookOpen, setLookOpen] = useState(false);
-  const closeLook = useCallback(() => setLookOpen(false), []);
+  // Memory, world, look and voices of this chat: one panel, four tabs.
+  const panel = useChatPanel(chat?.chatId);
+  // What the character remembers (memory/): the panel beside the chat, "Merken" and the suggestions
+  // above the message field, one of the two at a time.
+  const memory = useMemory(chat?.chatId, online, chat?.generating != null);
+  const remember = useRemember(chat?.chatId);
+  const tip = chat?.messages[chat.messages.length - 1];
+  const suggest = useSuggest(chat?.chatId, `${chat?.messages.length}:${tip?.id}:${tip?.swipe_id}:${chat?.generating}`);
+  const placed = useRef(""); // the suggestion put into the field last
+  // Neither a summary nor suggestions make you wait: writing yourself ends them.
+  const busy = busyAnywhere && (chat?.generating != null || !(memory.mem?.writing || suggest.running));
   const reduced = useReducedMotion();
 
   // Personas by id. An entry keeps its object while what a message shows of it stays the same, so a
@@ -540,8 +581,8 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
   const me = chat ? personaById.get(chatPersonaId(chat.chat, activePersonaId)) : undefined;
 
   // The message actions read the latest props through this ref, so their object never changes.
-  const latest = useRef({ chat, edit, text, onEdit, onRewind, onFork, onStop });
-  latest.current = { chat, edit, text, onEdit, onRewind, onFork, onStop };
+  const latest = useRef({ chat, edit, text, onEdit, onRewind, onFork, onStop, onSend, group });
+  latest.current = { chat, edit, text, onEdit, onRewind, onFork, onStop, onSend, group };
 
   /** Saves the message being edited; `again`: then the chat's last reply (the one right after it) is
    *  written anew, as "Neu generieren" does. Unchanged text only closes the box (and writes anew). */
@@ -551,7 +592,8 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
       if (!e || !e.text.trim()) return;
       const reply = again ? c?.messages[c.messages.length - 1] : undefined;
       const next = () => {
-        setEdit(null);
+        // Another message opened meanwhile, or more typed into this one: that edit stays.
+        setEdit((cur) => (cur && (cur.id !== e.id || cur.text !== e.text) ? cur : null));
         if (reply && reply.id !== e.id) write(reply.id, regenerate);
       };
       const before = c?.messages.find((m) => m.id === e.id)?.content;
@@ -583,6 +625,10 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
       // The new text arrives over the socket; the reader follows it from the end of the story.
       regen: (m) => write(m.id, regenerate),
       more: (m) => write(m.id, continueReply),
+      remember: (text) => {
+        void suggest.close();
+        remember.open(text);
+      },
     }),
     [], // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -590,7 +636,8 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
     setWriteNote(null);
     pinned.current = true;
     setAtEnd(true);
-    start(id).catch((e) => setWriteNote({ id, text: writeError(e) }));
+    latest.current.group?.byHand();
+    void suggest.close().then(() => start(id)).catch((e) => setWriteNote({ id, text: writeError(e) }));
   }
 
   // The last message there was when this chat came on screen: later ones are new and come in the
@@ -614,7 +661,8 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
     const ro = new ResizeObserver(read);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [chat?.chatId]);
+    // Another look changes the scrollbar's room too: read in the same frame, not one later.
+  }, [chat?.chatId, lookView]);
 
   const toEnd = (smooth: boolean) => {
     const el = stream.current;
@@ -652,6 +700,7 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
     setText(chatId === undefined ? "" : loadDraft(chatId));
     if (!coarsePointer) input.current?.focus();
   }, [chatId]);
+  useDraftBack(chatId, setText);
 
   // Escape stops the answer being written, unless a menu, a window or an edit needs it first.
   const writing = chat?.generating != null;
@@ -747,7 +796,7 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== "f" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
       const a = document.activeElement;
-      if ((a && a !== document.body && !root.current?.contains(a)) || document.querySelector('[role="dialog"]')) return;
+      if ((a && a !== document.body && !root.current?.contains(a)) || document.querySelector('[role="dialog"]:not(.cv-panel)')) return;
       e.preventDefault();
       open();
     };
@@ -759,7 +808,12 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
     };
   }, []);
   useEffect(() => setFind(null), [chatId]);
-  useEffect(() => setLookOpen(false), [chatId]);
+  // Whether this view is still there when something it waited for is done.
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => void (alive.current = false);
+  }, []);
 
   useEffect(() => {
     if (copied === null) return;
@@ -777,12 +831,13 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
 
   if (!chat) {
     // Tablet: the figure keeps its place while the next chat loads (it is known from the lists).
+    // Its key says that it is the same one as in the loaded chat, where more stands before it.
     const held = tablet && figure ? heldFigure() : null;
     return (
       <div className="chat-main chat" aria-busy="true">
         <ChatBar chat={null} unsaved={false} onBack={onBack} personas={personas} activePersonaId={activePersonaId} onPersona={onPersona} />
         {held ? (
-          <ChatFigure character={held.character} chat={held.chat} messages={held.chat.messages} onClose={() => setFigure(false)} />
+          <ChatFigure key="figure" character={held.character} chat={held.chat} messages={held.chat.messages} onClose={() => setFigure(false)} />
         ) : (
           tablet && figure && <div className="tb-figure" aria-hidden="true" />
         )}
@@ -825,15 +880,41 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
   const canSend = !blocked && !busy && text.trim().length > 0;
   const send = () => {
     if (!canSend) return;
-    onSend(text.trim());
+    stopReading();
+    const message = text.trim();
+    if (suggest.running) {
+      // The model has to let go first. Until then the text is kept as a message on its way: refused
+      // after all, or with another chat on screen, it is this chat's draft again.
+      const id = chat.chatId;
+      holdSent(id, { text: message, after: messages[messages.length - 1]?.id ?? 0 });
+      void suggest.close().then(() => {
+        if (heldSent(id)?.text !== message) return; // given back already, with the connection lost
+        const here = alive.current && latest.current.chat?.chatId === id;
+        if (!here || !latest.current.onSend(message)) giveBack(id);
+      });
+    } else if (!onSend(message)) return;
+    placed.current = "";
     setText("");
     saveDraft(chat.chatId, "");
     toEnd(false);
   };
+  /** A suggestion goes into the field, behind what stands there; sending it stays yours. */
+  const pick = (card: string) => {
+    const next = placeSuggestion(text, card, placed.current);
+    placed.current = next.placed;
+    setText(next.text);
+    saveDraft(chat.chatId, next.text);
+    void suggest.close();
+    if (coarsePointer) return; // the keyboard would cover the text it is about
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.setSelectionRange(next.text.length, next.text.length);
+    });
+  };
   const lastIndex = messages.length - 1;
   // Only the chat's last reply to a message of yours can be written again or on (the server's rule
-  // too); it waits while the model writes anywhere or sending is blocked.
-  const canWrite = lastIndex > 0 && messages[lastIndex].role === "assistant" && messages[lastIndex - 1].role === "user";
+  // too; in a group also one that follows another figure's); it waits while the model writes anywhere or sending is blocked.
+  const canWrite = lastIndex > 0 && messages[lastIndex].role === "assistant" && (group !== null || messages[lastIndex - 1].role === "user");
   const lastWrite: Write = !canWrite ? "no" : blocked || busy ? "wait" : "ready";
   const prior = chat.prior && chat.prior.id === generating ? chat.prior : null;
   const look = resolve(lookView?.global ?? {}, lookView?.look);
@@ -856,9 +937,11 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
   };
 
   return (
-    <div className={`chat-main chat${backdrop ? " cv-has-bg" : ""}`} style={{ ...hueStyle(character.name), ...lookAttrs.style }} {...lookAttrs.data} ref={root}>
+    <div className={`chat-main chat${backdrop ? " cv-has-bg" : ""}${group ? " gr-chat" : ""}`} style={{ ...hueStyle(character.name), ...lookAttrs.style }} {...lookAttrs.data} ref={root}>
       <ChatBar
         chat={chat}
+        group={group}
+        onManage={() => setManaging(true)}
         unsaved={unsaved}
         onBack={onBack}
         personas={personas}
@@ -868,10 +951,15 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
         onFind={() => window.dispatchEvent(new Event(CHAT_FIND_EVENT))}
         stage={tablet ? figure : stage}
         onStage={tablet ? setFigure : setStage}
-        lookOpen={lookOpen}
-        onLook={() => setLookOpen((o) => !o)}
+        onNew={onNew}
+        panelOpen={panel.tab !== null}
+        onPanel={panel.toggle}
+        mem={memory.mem}
+        onMemory={() => panel.show("memory")}
       />
-      {tablet && figure && <ChatFigure character={character} chat={chat.chat} messages={messages.length} onClose={() => setFigure(false)} />}
+      {group && managing && <Manage g={group} title={chat.chat.title} characters={characters} onRename={onRename} onClose={() => setManaging(false)} />}
+      {tablet && figure && group && <GroupFigure g={group} characters={characters} blocked={!!blocked || busy} onClose={() => setFigure(false)} />}
+      {tablet && figure && !group && <ChatFigure key="figure" character={character} chat={chat.chat} messages={messages.length} onClose={() => setFigure(false)} />}
       {find !== null && (
         <div className="find-bar" role="search" aria-label={t("chat.find")}>
           <Icon name="search" small />
@@ -913,7 +1001,7 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
       )}
 
       <div className={`cv-frame${stage && !tablet ? " cv-staged" : ""}`} ref={frame} data-cv-stage={stageSide}>
-      {stage && !tablet && <Stage who={character} onClose={() => setStage(false)} />}
+      {stage && !tablet && <Stage who={group ? group.speaker : character} onClose={() => setStage(false)} />}
       <div className="cv-main">
       {backdrop && <Backdrop url={backdrop.url} frame={backdrop} />}
       <div className="chat-body">
@@ -932,6 +1020,12 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
             // In a long chat the page can grow under a reader at the end (messages measured late):
             // there only scrolling up leaves the end.
             if (win.enabled && pinned.current && el.scrollTop >= lastTop.current - 1) near = true;
+            // The view itself got shorter (a tray above the field, the keyboard): that is not scrolling away.
+            if (pinned.current && !near && el.clientHeight !== lastHeight.current) {
+              el.scrollTop = el.scrollHeight;
+              near = true;
+            }
+            lastHeight.current = el.clientHeight;
             lastTop.current = el.scrollTop;
             pinned.current = near;
             if (near !== atEnd) setAtEnd(near);
@@ -939,7 +1033,14 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
           }}
         >
           <div className="col" ref={col}>
-            {messages.length === 0 && (
+            {messages.length === 0 && group && (
+              <div className="chat-empty">
+                <Stack faces={group.members} />
+                <p>{t("group.chat.empty")}</p>
+                <p className="muted">{t("group.chat.empty.how")}</p>
+              </div>
+            )}
+            {messages.length === 0 && !group && (
               <div className="chat-empty">
                 <Portrait who={character} className="pic" />
                 <p>{t("chat.empty.noGreeting")}</p>
@@ -954,7 +1055,9 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
                   <Message
                     key={m.id}
                     m={m}
-                    who={character}
+                    who={group?.cast.get(authorId(m, character.id)) ?? character}
+                    inGroup={group !== null}
+                    same={group !== null && i > 0 && m.role === "assistant" && messages[i - 1].role === "assistant" && authorId(m, character.id) === authorId(messages[i - 1], character.id)}
                     me={m.role === "user" ? ((m.persona_id != null ? personaById.get(m.persona_id) : undefined) ?? me) : undefined}
                     streaming={m.id === generating}
                     draft={edit?.id === m.id ? edit.text : null}
@@ -972,7 +1075,7 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
                     times={look.times === true}
                     fresh={m.id > newAfter}
                     prior={prior?.id === m.id ? prior.text : ""}
-                    again={i === lastIndex - 1 ? lastWrite : "no"}
+                    again={i === lastIndex - 1 && m.role === "user" ? lastWrite : "no"}
                     onSaveAgain={saveAgain}
                   />
                 );
@@ -986,6 +1089,7 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
             )}
           </div>
         </div>
+        <ReadingBar />
         {!atEnd && (
           <button type="button" className="to-end" onClick={() => toEnd(true)}>
             <Icon name="down" small />
@@ -1008,10 +1112,18 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
               {blocked}
             </p>
           )}
+          {/* One strip at a time: the field keeps its place however much there is to choose. */}
+          {suggest.open ? (
+            <SuggestTray s={suggest} onPick={pick} onClose={() => void suggest.close()} />
+          ) : remember.text !== null || remember.saved ? (
+            <RememberTray r={remember} chatId={chat.chatId} name={group ? null : character.name} onClose={remember.close} />
+          ) : (
+            group && <MemberBar g={group} blocked={!!blocked || busy} onManage={() => setManaging(true)} />
+          )}
           <div className="box">
-            {/* On a phone the chat's bar has no room for it: "Aussehen" sits here until you type. */}
-            <button type="button" className="icon-btn cv-look-box" onClick={() => setLookOpen((o) => !o)} {...warmProps} aria-expanded={lookOpen} aria-label={t("chat.look.open")} title={t("chat.look.open.title")}>
-              <Icon name="palette" small />
+            {/* On a phone the panel's button is in reach of the thumb, until you type. */}
+            <button type="button" className="icon-btn cv-panel-box" onClick={panel.toggle} {...warmProps} aria-expanded={panel.tab !== null} aria-label={t("chat.panel.title")} title={t("chat.panel.open")}>
+              <Icon name="layout" small />
             </button>
             <textarea
               ref={input}
@@ -1045,9 +1157,17 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
                   send();
                 }
               }}
-              placeholder={t("chat.input", { name: character.name })}
-              aria-label={t("chat.input", { name: character.name })}
+              placeholder={group ? t("group.input") : t("chat.input", { name: character.name })}
+              aria-label={group ? t("group.input") : t("chat.input", { name: character.name })}
               enterKeyHint={coarsePointer ? "enter" : "send"}
+            />
+            <SuggestButton
+              open={suggest.open}
+              disabled={!online || writingHere}
+              onToggle={() => {
+                remember.close();
+                suggest.toggle();
+              }}
             />
             <button type="button" className="icon-btn cv-star" onMouseDown={(e) => e.preventDefault() /* the field keeps focus and selection */} onClick={() => wrap("*")} aria-label={t("chat.star")} title={t("chat.star.title")}>
               <span aria-hidden="true">*</span>
@@ -1095,12 +1215,22 @@ export function Chat({ chat, personas, activePersonaId, onPersona, engine, engin
         </div>
       </form>
       </div>
-      {lookOpen &&
-        (lookView ? (
-          <LookPanel chatId={chat.chatId} character={character} view={lookView} setLook={setLook} setFrame={setFrame} reload={reloadLook} stage={tablet ? figure : stage} onStage={tablet ? setFigure : setStage} onClose={closeLook} />
-        ) : (
-          <LookPanelLoading onClose={closeLook} />
-        ))}
+      {panel.tab && (
+        <SidePanel tab={panel.tab} onTab={panel.show} onClose={panel.close}>
+          {panel.tab === "memory" ? (
+            <MemoryPanel key={chat.chatId} chatId={chat.chatId} name={group ? null : character.name} state={memory} replying={writingHere} />
+          ) : panel.tab === "lore" ? (
+            <LorePanel chatId={chat.chatId} character={character} busy={busy} group={group !== null} />
+          ) : panel.tab === "voice" ? (
+            <VoicePanel chatId={chat.chatId} figures={group ? group.members : [character]} />
+          ) : lookView ? (
+            <LookPanel chatId={chat.chatId} character={character} view={lookView} setLook={setLook} setFrame={setFrame} reload={reloadLook} stage={tablet ? figure : stage} onStage={tablet ? setFigure : setStage} />
+          ) : (
+            <LookPanelLoading />
+          )}
+        </SidePanel>
+      )}
+      <VoiceChat chat={chat} />
       </div>
     </div>
   );

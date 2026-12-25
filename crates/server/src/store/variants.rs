@@ -27,6 +27,23 @@ impl Store {
         Ok(Some(index))
     }
 
+    /// `add_variant` for a reply saved while it is written: `at` is the variant it became at its
+    /// first save (None: not saved yet). Answers which one it is now.
+    pub fn save_variant(&mut self, id: i64, at: Option<usize>, text: &str, timings: Option<&Timings>) -> Res<Option<usize>> {
+        let Some(at) = at else { return self.add_variant(id, text, timings) };
+        let mut swipes = match self.message_swipes(id)? {
+            Some((swipes, _)) if at < swipes.len() => swipes,
+            _ => return self.add_variant(id, text, timings),
+        };
+        swipes[at] = text.to_string();
+        let timings = timings.map(serde_json::to_string).transpose()?;
+        self.conn.execute(
+            "UPDATE messages SET content = ?2, swipes = ?3, swipe_id = ?4, timings = ?5 WHERE id = ?1",
+            params![id, text, serde_json::to_string(&swipes)?, at as i64, timings],
+        )?;
+        Ok(Some(at))
+    }
+
     /// The reply went on: `content` is its whole text now (with variants, the active one changes
     /// with it), `timings` those of the request that added to it.
     pub fn continue_message(&mut self, id: i64, content: &str, timings: Option<&Timings>) -> Res<()> {
@@ -50,7 +67,7 @@ mod tests {
         let chat = s.create_chat(character, None).unwrap();
         s.add_message(chat, "user", "Wohin?").unwrap();
         let reply = s.add_message(chat, "assistant", "Nach Amrum.").unwrap().id;
-        let t = Timings { tok_s: 9.5, processed: 3, cached: 40, predicted: 7 };
+        let t = Timings { tok_s: 9.5, processed: 3, cached: 40, predicted: 7, model: None };
 
         assert_eq!(s.add_variant(reply, "Nach Föhr.", Some(&t)).unwrap(), Some(1));
         assert_eq!(s.add_variant(reply, "Kaffee.", None).unwrap(), Some(2));

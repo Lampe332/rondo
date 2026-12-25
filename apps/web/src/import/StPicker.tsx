@@ -451,6 +451,12 @@ export function StPicker({ install, title, library, onClose }: { install: StInst
         e.preventDefault();
         close();
       }}
+      // A second Escape closes the dialog without asking `onCancel`.
+      onClose={(e) => {
+        if (e.currentTarget.open) return;
+        if (running) e.currentTarget.showModal();
+        else onClose();
+      }}
       onMouseDown={(e) => e.target === e.currentTarget && close()}
     >
       <div className="x6-frame">

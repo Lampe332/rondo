@@ -5,7 +5,7 @@
 // (`{"type":"import",…}`) plus the packages already answered.
 
 import { useSyncExternalStore } from "react";
-import { api, ApiError, postJson, tzMinutes, type StInstall } from "../api";
+import { api, ApiError, postJson, tzMinutes, tzShifts, type StInstall } from "../api";
 import { logEvent } from "../log";
 
 /** One file (or one zip entry, one persona of a backup) as the server answered it. */
@@ -185,7 +185,7 @@ async function runSillyTavern(id: string, install: StInstall, pick: StSelection)
   let error: string | undefined;
   try {
     // SillyTavern writes some dates in local time; the server needs this device's offset for them.
-    const body = { path: install.path, user: install.user ?? undefined, job: id, tz: tzMinutes(), ...pick };
+    const body = { path: install.path, user: install.user ?? undefined, job: id, tz: tzMinutes(), shifts: tzShifts(), ...pick };
     rows = (await postJson<Answer>("/import/sillytavern", body)).results;
   } catch (e) {
     const code = codeOf(e);

@@ -72,7 +72,7 @@ impl Retry {
 pub fn http_client() -> Client {
     Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .user_agent(concat!("Lorelamp/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Lampion/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(20))
         .read_timeout(READ_TIMEOUT)
         .build()
@@ -262,6 +262,8 @@ struct State {
     part: PathBuf,
     tag: PathBuf,
     have: u64,
+    /// What was there when this download began (0 after starting over), for the speed.
+    start: u64,
     etag: Option<String>,
     hasher: Sha256,
 }
@@ -272,6 +274,7 @@ impl State {
         tokio::fs::File::create(&self.part).await?;
         let _ = tokio::fs::remove_file(&self.tag).await;
         self.have = 0;
+        self.start = 0;
         self.etag = None;
         self.hasher = Sha256::new();
         Ok(())
@@ -303,6 +306,7 @@ where
         etag: tokio::fs::read_to_string(&tag).await.ok().filter(|s| !s.trim().is_empty()),
         part,
         tag,
+        start: 0,
         hasher: Sha256::new(),
     };
     let mut total = expected.size;
@@ -312,16 +316,16 @@ where
         st.hasher = hash_prefix(st.part.clone()).await?;
     }
     if let Some(t) = total {
-        check_space(dir, t - st.have)?;
+        check_space(dir, t.saturating_sub(st.have))?;
     }
 
     let started = Instant::now();
-    let start_bytes = st.have;
+    st.start = st.have;
     let mut last_emit: Option<Instant> = None;
-    let mut emit = |have: u64, total: Option<u64>, force: bool| {
+    let mut emit = |have: u64, start: u64, total: Option<u64>, force: bool| {
         if force || last_emit.is_none_or(|t| t.elapsed() >= PROGRESS_EVERY) {
             let secs = started.elapsed().as_secs_f64().max(1e-3);
-            progress(Progress { downloaded: have, total, bytes_per_sec: (have - start_bytes) as f64 / secs });
+            progress(Progress { downloaded: have, total, bytes_per_sec: have.saturating_sub(start) as f64 / secs });
             last_emit = Some(Instant::now());
         }
     };
@@ -386,7 +390,7 @@ where
             if let Some(e) = expected.size.filter(|&e| e != t) {
                 return Err(Error::SizeMismatch { expected: e, actual: t });
             }
-            check_space(dir, t - st.have)?;
+            check_space(dir, t.saturating_sub(st.have))?;
         }
         let new_tag = resp.headers().get(ETAG).and_then(|v| v.to_str().ok()).map(str::to_string);
         if let Some(t) = new_tag.filter(|t| !t.starts_with("W/")) {
@@ -405,7 +409,7 @@ where
                 biased;
                 _ = cancel.cancelled() => {
                     out.flush().await?;
-                    emit(st.have, total, true);
+                    emit(st.have, st.start, total, true);
                     return Err(Error::Cancelled);
                 }
                 c = body.next() => c,
@@ -420,7 +424,7 @@ where
                     st.hasher.update(&bytes);
                     st.have += bytes.len() as u64;
                     attempt = 0;
-                    emit(st.have, total, false);
+                    emit(st.have, st.start, total, false);
                 }
                 Some(Err(_)) => {
                     broken = true;
@@ -447,7 +451,7 @@ where
             }
         }
     }
-    emit(st.have, total, true);
+    emit(st.have, st.start, total, true);
 
     let actual = hex(&st.hasher.finalize());
     if let Some(exp) = &expected.sha256 {

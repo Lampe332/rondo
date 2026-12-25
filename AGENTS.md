@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Notes for coding agents (Claude Code, Codex and others) working on Lorelamp.
+Notes for coding agents (Claude Code, Codex and others) working on Lampion.
 
 The full architecture and the project rules live in [CLAUDE.md](CLAUDE.md). Read it first; this file does not repeat it. The release steps are in [docs/releasing.md](docs/releasing.md).
 
@@ -17,7 +17,7 @@ Whenever preparing or publishing an app update to this repository, write its Git
 
 - Write release notes in English, even when the conversation is in German.
 - Start the release body with exactly `## What's new?`, followed by a blank line and Markdown bullets. Use this heading once per release.
-- Describe actual changes in Lorelamp (the Windows app and the Android remote) since the previous app release. Check the changes and validation results before making claims.
+- Describe actual changes in Lampion (the Windows app and the Android remote) since the previous app release. Check the changes and validation results before making claims.
 - Use short, concrete, user-facing descriptions. Prefer `Area: Change` after the emoji, such as `Chat: Fixed ...`.
 - Order entries: breaking notices, new features, improvements, fixes, maintenance/dependencies. Omit categories with no changes; do not add category headings.
 - Emoji meanings are mandatory and consistent across releases. Classify the actual change first; never choose emojis for decoration, variety, or based on the feature's size. Do not substitute other emojis.
@@ -35,7 +35,7 @@ Whenever preparing or publishing an app update to this repository, write its Git
 - Release notes of llama.cpp or other upstream projects are not this app's changelog. Mention an upstream change only when it was actually integrated and users notice it in this release.
 - Avoid raw commit lists, internal testing logs, unsupported claims, and generic filler. Preserve uncertainty when a fix is only a potential fix.
 - When updating `CHANGELOG.md`, use the same English bullet style for new entries under the version heading. Keep historical entries intact.
-- Release assets: `Lorelamp-X.Y.Z-setup.exe`, `Lorelamp-X.Y.Z-portable.exe`, `Lorelamp-X.Y.Z.apk` and `SHA256SUMS.txt`, nothing else.
+- Release assets: `Lampion-X.Y.Z-setup.exe`, `Lampion-X.Y.Z-portable.exe`, `Lampion-X.Y.Z.apk` and `SHA256SUMS.txt`, nothing else.
 
 ### Format example (illustrative only; do not publish unchanged)
 
@@ -51,9 +51,11 @@ Whenever preparing or publishing an app update to this repository, write its Git
 
 ## App notes (keep adding)
 
-Things learned while working on Lorelamp that are easy to get wrong. When you find something like this, add a short bullet here in the same change (fact, then why it matters). Remove a bullet once it is no longer true.
+Things learned while working on Lampion that are easy to get wrong. When you find something like this, add a short bullet here in the same change (fact, then why it matters). Remove a bullet once it is no longer true.
 
-- The app name is Lorelamp, but crate names (`rp-core`, `rp-server`, `rp-desktop`), the data folder `%APPDATA%\rp-app`, the Tauri identifier `org.rpapp.spike` and the `rp-` localStorage prefixes stay as they are. Renaming them loses user data.
+- The app name is Lampion, but crate names (`rp-core`, `rp-server`, `rp-desktop`), the data folder `%APPDATA%\rp-app`, the Tauri identifier `org.rpapp.spike` and the `rp-` localStorage prefixes stay as they are. Renaming them loses user data.
+- Up to 0.2.0 the app was called Lorelamp. The link scheme `lorelamp://`, the discovery message `LORELAMP_DISCOVER 1` and its answer `"app":"lorelamp"` keep that name: phones with an older app would no longer find the PC.
+- The Windows installer derives its folder and uninstall entry from `productName`, so a new name installs beside the old app. `apps/desktop/src-tauri/installer/hooks.nsh` removes an installed Lorelamp, `autostart.rs` moves its autostart entry. Keep both as long as people may update from 0.2.0.
 - The Android app id `io.github.lampe332.lorelamp` and its signing key never change: Android installs an update only over the same id and key. The key and its password never go into the repository (`LORELAMP_SIGNING_*`).
 - The web UI is compiled into the EXE. Build `apps/web` (`npm run build`) before `cargo build --release -p rp-desktop`, or the EXE ships the old UI.
 - The owner uses the app while it is being built. A running `rp-desktop.exe` locks the file: ask before closing it, and close it normally, never kill it.

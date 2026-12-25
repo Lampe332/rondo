@@ -40,16 +40,26 @@ export function Suggestions() {
   const [error, setError] = useState("");
   // The newest request wins: a slow answer for the switch's old position never replaces a newer one.
   const asked = useRef(0);
+  // What the list on screen was read with (null: none yet), and a switch that did not work.
+  const loadedFor = useRef<boolean | null>(null);
+  const [notSwitched, setNotSwitched] = useState<{ wanted: boolean; error: string } | null>(null);
   const load = useCallback(async () => {
     const n = ++asked.current;
     setBusy(true);
     try {
       const c = await api<Catalog>(uncensored ? "/models/catalog?uncensored=1" : "/models/catalog");
       if (n !== asked.current) return;
+      loadedFor.current = uncensored;
       setCat(c);
       setError("");
     } catch (e) {
-      if (n === asked.current) setError(errorOf(e));
+      if (n !== asked.current) return;
+      const was = loadedFor.current;
+      if (was === null || was === uncensored) return setError(errorOf(e));
+      // The list on screen is still the old one, so the switch goes back to it.
+      setNotSwitched({ wanted: uncensored, error: errorOf(e) });
+      setUncensored(was);
+      saveKept({ ...loadKept(), uncensored: was });
     } finally {
       if (n === asked.current) setBusy(false);
     }
@@ -65,9 +75,16 @@ export function Suggestions() {
     if (arrived) respot();
   }, [arrived]);
   const { list } = useDownloads();
+  // Ctrl+K "Downloads" also finds the panel while there are none.
+  const [dlAsked] = useSpotAsked("downloads");
+  const dlShown = list !== null && (list.length > 0 || dlAsked);
+  useEffect(() => {
+    if (dlShown && dlAsked) respot();
+  }, [dlShown, dlAsked]);
   // A stored purpose changes the catalog's order: read it again.
   const purpose = usePurpose(load);
   const pickUncensored = (on: boolean) => {
+    setNotSwitched(null);
     setUncensored(on);
     saveKept({ ...loadKept(), uncensored: on });
   };
@@ -75,24 +92,33 @@ export function Suggestions() {
   return (
     <div className="view x2-view">
       <div className="page set sg">
-        {list && list.length > 0 && (
+        {dlShown && (
           <div className="set-row">
             <div className="set-label">
               <h2>{t("models.dl.title")}</h2>
               <p>{t("models.dl.note")}</p>
             </div>
             <div className="set-panel" data-spot="downloads">
-              <DownloadsPanel empty={null} />
+              <DownloadsPanel empty={t("models.dl.none")} />
             </div>
           </div>
         )}
-        {error && !cat && (
-          <p className="bad">
-            {t("models.sug.loadFailed", { error })}{" "}
-            <button type="button" className="btn sm ghost" onClick={() => void load()}>
-              {t("models.sug.reload")}
+        {notSwitched ? (
+          <p className="bad" role="alert">
+            {t("models.sug.switchFailed", { error: notSwitched.error })}{" "}
+            <button type="button" className="btn sm ghost" onClick={() => pickUncensored(notSwitched.wanted)}>
+              {t("system.retry")}
             </button>
           </p>
+        ) : (
+          error && (
+            <p className="bad" role="alert">
+              {t("models.sug.loadFailed", { error })}{" "}
+              <button type="button" className="btn sm ghost" onClick={() => void load()}>
+                {t("models.sug.reload")}
+              </button>
+            </p>
+          )
         )}
         <PurposeRow cat={cat} field={purpose} busy={busy && cat !== null} />
         <Best cat={cat} busy={busy && cat !== null} uncensored={uncensored} setUncensored={pickUncensored} />
@@ -128,6 +154,12 @@ function CatalogCards({ cat }: { cat: Catalog | null }) {
   const [sort, setSort] = useState<Sort>(kept.sort);
   // Open by default on wide windows, closed on a phone (there it is a sheet over the page).
   const [open, setOpen] = useState(() => (phone ? false : (kept.open ?? true)));
+  // The window changed between the two: a column that stood open must not become a sheet over the page.
+  const [wasPhone, setWasPhone] = useState(phone);
+  if (wasPhone !== phone) {
+    setWasPhone(phone);
+    setOpen(phone ? false : (loadKept().open ?? true));
+  }
   const [spotAsked, spotDone] = useSpotAsked("model-filter");
   const sheet = useRef<HTMLDialogElement>(null);
   const sortId = useId();

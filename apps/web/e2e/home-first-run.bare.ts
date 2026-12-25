@@ -38,7 +38,7 @@ for (const layout of LAYOUTS) {
     await expect(first.getByRole("listitem")).toHaveCount(4);
     const model = first.getByRole("listitem").first();
     await expect(model).toContainText("Noch kein Modell eingerichtet");
-    await expect(model).toContainText("Dafür lädt Lorelamp zuerst das Programm");
+    await expect(model).toContainText("Dafür lädt Lampion zuerst das Programm");
     await expect(model).not.toContainText("Engine");
     await expect(model.getByRole("button", { name: "Modell einrichten" })).toBeVisible();
     await expect(page.locator("a, button").filter({ visible: true, hasText: /^\s*Modell einrichten\s*$/ })).toHaveCount(1);

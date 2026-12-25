@@ -83,7 +83,7 @@ export function Hub(props: HubProps) {
   const data = derive(library, props.live);
   const view = { ...props, data, notes };
   return (
-    <HubToolsProvider value={{ onNewChat: props.onNewChat, onImport: props.onImport, commands: props.commands }}>
+    <HubToolsProvider value={{ onNewChat: props.onNewChat, onImport: props.onImport, commands: props.commands, lastChat: props.library?.recent[0]?.chat.id ?? null }}>
       <Suspense fallback={<Loading notes={notes} busy />}>
         {layout === "dashboard" ? (
           <Dashboard {...view} />

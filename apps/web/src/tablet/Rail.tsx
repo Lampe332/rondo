@@ -5,12 +5,15 @@
 import { t } from "../i18n";
 import { useEffect, type ComponentProps } from "react";
 import type { Library, Persona } from "../api";
+import { recentKey } from "../group/data";
+import { RecentFace } from "../group/Faces";
 import type { Here } from "../app/Sidebar";
 import { StatusPill } from "../app/Sidebar";
 import { who } from "../hub/blocks";
 import { openDownloads, useDownloads } from "../models/store";
 import { PersonaSwitch } from "../persona/PersonaSwitch";
-import { BrandMark, Icon, Portrait, hueStyle, type IconName } from "../ui";
+import { inApp, onOtherDevice, RESCAN_URL } from "../phone/shell";
+import { BrandMark, Icon, hueStyle, type IconName } from "../ui";
 import { holdFigures } from "./data";
 import "./tablet.css";
 
@@ -24,9 +27,10 @@ type RailProps = {
   onActivate: (id: number) => void;
 };
 
-function Item({ href, icon, label, current, badge, log }: { href: string; icon: IconName; label: string; current: boolean; badge?: number; log?: string }) {
+/** `full`: the entry's whole name as the sidebar shows it, where the rail only has room for one word. */
+function Item({ href, icon, label, full, current, badge, log }: { href: string; icon: IconName; label: string; full?: string; current: boolean; badge?: number; log?: string }) {
   return (
-    <a className="tb-item" href={href} aria-current={current ? "page" : undefined} data-log-label={log}>
+    <a className="tb-item" href={href} aria-label={full} title={full} aria-current={current ? "page" : undefined} data-log-label={log}>
       <span className="tb-item-ic">
         <Icon name={icon} />
         {badge ? <span className="tb-item-badge num">{badge}</span> : null}
@@ -36,10 +40,17 @@ function Item({ href, icon, label, current, badge, log }: { href: string; icon: 
   );
 }
 
+/** The connection, as in the sidebar: the phone on the PC; on another device the way to its PC. */
+function PhoneItem() {
+  if (inApp) return <Item href={RESCAN_URL} icon="qr" label={t("shell.nav.connection")} full={t("shell.nav.otherPc")} current={false} log="Anderen PC verbinden" />;
+  if (onOtherDevice) return <Item href="#/settings/phone" icon="qr" label={t("shell.nav.connection")} current={false} />;
+  return <Item href="#/settings/phone" icon="qr" label={t("shell.settings.tab.phone")} full={t("shell.nav.phone")} current={false} />;
+}
+
 export function Rail({ library, here, status, onSearch, personas, activePersona, onActivate }: RailProps) {
   const downloads = openDownloads(useDownloads().list).length;
   // One entry per character: its most recent chat.
-  const recent = (library?.recent ?? []).filter((r, i, all) => all.findIndex((x) => x.chat.character_id === r.chat.character_id) === i).slice(0, 3);
+  const recent = (library?.recent ?? []).filter((r, i, all) => all.findIndex((x) => recentKey(x) === recentKey(r)) === i).slice(0, 3);
   // A chat opened from here (or the start screen) shows its figure at once.
   useEffect(() => {
     for (const r of library?.recent ?? []) {
@@ -61,8 +72,12 @@ export function Rail({ library, here, status, onSearch, personas, activePersona,
       <nav className="tb-nav" aria-label={t("shell.nav.areas")}>
         <Item href="#/" icon="home" label={t("shell.nav.start")} current={here.hub} />
         <Item href="#/chars" icon="users" label={t("shell.nav.chars")} current={here.library} />
+        <Item href="#/groups" icon="group" label={t("group.nav")} current={here.groups ?? false} />
+        <Item href="#/lore" icon="book" label={t("lore.nav")} current={here.lore ?? false} />
         <Item href="#/personas" icon="persona" label={t("shell.nav.personas")} current={here.personas} />
-        <Item href="#/settings/suggestions" icon="model" label={t("shell.nav.models")} current={here.models ?? false} badge={downloads} log="Modelle finden" />
+        <Item href="#/settings/suggestions" icon="model" label={t("shell.nav.models")} full={t("shell.nav.modelsFind")} current={here.models ?? false} badge={downloads} log="Modelle finden" />
+        <PhoneItem />
+        <Item href="#/stats" icon="chart" label={t("stats.title")} current={here.stats ?? false} />
       </nav>
       {recent.length > 0 && (
         <nav className="tb-recent" aria-label={t("shell.nav.recentChats")}>
@@ -76,7 +91,7 @@ export function Rail({ library, here, status, onSearch, personas, activePersona,
               style={hueStyle(r.name)}
               data-log-label="Letzter Chat"
             >
-              <Portrait who={who(r)} className="av" />
+              <RecentFace who={who(r)} className="av" />
             </a>
           ))}
         </nav>

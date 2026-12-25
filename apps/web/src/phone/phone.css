@@ -151,3 +151,13 @@
 @keyframes ph-push { from { opacity: 0; transform: translateX(16px); } }
 @keyframes ph-sheet-in { from { transform: translateY(100%); } }
 @keyframes ph-sheet-out { from { transform: translateY(var(--ph-from, 0px)); } to { transform: translateY(100%); } }
+
+/* A long name keeps two lines beside the round buttons; the actions of the chat list get their own row. */
+@media (max-width: 767px) {
+  :root .char-head:not(.settings-head) .chat-head h1 { font-size: 20px; line-height: 1.2; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  /* A row is as wide as the phone: its menu has the chat. */
+  :root .lib-list .cc:has(.cc-go) .cc-open { padding-right: 52px; }
+  :root .lib-list .cc-go { display: none; }
+  :root .chats-main > .title-row .actions { flex: 1 0 100%; }
+  :root .chats-main > .title-row .actions > .btn:not(.icon-sm) { flex: 1 1 auto; }
+}

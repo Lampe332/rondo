@@ -31,6 +31,8 @@ export function ModelTab() {
   /** null: not toggled yet, so it follows a running benchmark (which opens it); false: closed on purpose. */
   const [benchOpen, setBenchOpen] = useState<boolean | null>(null);
   const benching = m.engine?.bench_profile_id != null;
+  // Once a running benchmark opened it, it stays open: the results come when the run ends.
+  if (benching && benchOpen === null) setBenchOpen(true);
   const shown: Shown = { switch: switchOpen, bench: benchOpen ?? benching };
   // Ctrl+K asks for a place inside a closed panel: open it, then the place is shown.
   const [askedList, doneList] = useSpotAsked("local-models");
@@ -168,6 +170,8 @@ function Hero({ m, base, shown, onToggle }: { m: Models; base: string; shown: Sh
         </b>
         {info.file && <span className="mm-file">{info.file}</span>}
       </div>
+      {/* Only what is known: without a model there is nothing to list. */}
+      {(name || tokS !== null) && (
       <dl className="mx-facts num">
         <div>
           <dt>{t("models.hero.speed")}</dt>
@@ -181,28 +185,33 @@ function Hero({ m, base, shown, onToggle }: { m: Models; base: string; shown: Sh
             )}
           </dd>
         </div>
-        <div>
-          <dt>{t("models.sug.ctx")}</dt>
-          <dd>
-            {info.ctx ? ctxShort(info.ctx) : <span className="faint">–</span>} <small>{t("models.unit.tokens")}</small>
-          </dd>
-        </div>
-        <div>
-          <dt>{t("models.hero.size")}</dt>
-          <dd>{[info.quant, params].filter(Boolean).join(" · ") || <span className="faint">–</span>}</dd>
-        </div>
-        <div>
-          <dt>{t("models.hero.profile")}</dt>
-          <dd className="mx-profile">
-            <span>{profileName ?? <span className="faint">–</span>}</span>
-            {profileName && (
+        {info.ctx ? (
+          <div>
+            <dt>{t("models.sug.ctx")}</dt>
+            <dd>
+              {ctxShort(info.ctx)} <small>{t("models.unit.tokens")}</small>
+            </dd>
+          </div>
+        ) : null}
+        {(info.quant || params) && (
+          <div>
+            <dt>{t("models.hero.size")}</dt>
+            <dd>{[info.quant, params].filter(Boolean).join(" · ")}</dd>
+          </div>
+        )}
+        {profileName && (
+          <div>
+            <dt>{t("models.hero.profile")}</dt>
+            <dd className="mx-profile">
+              <span>{profileName}</span>
               <span className={`tag${measured ? " tag-ok" : ""}`} title={measured ? t("models.measured.title") : t("models.guessed.title")}>
                 {measured ? t("models.measured") : t("models.guessed")}
               </span>
-            )}
-          </dd>
-        </div>
+            </dd>
+          </div>
+        )}
       </dl>
+      )}
       {here && <SwitchProgress progress={here} engine={engine} />}
       <EngineNote engine={engine} switching={switching} onChanged={m.loadEngine} />
       <div className="mx-actions">

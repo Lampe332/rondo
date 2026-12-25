@@ -480,7 +480,7 @@ function LogsTab() {
     const two = (n: number) => String(n).padStart(2, "0");
     const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
     try {
-      const file = await download(`/logs/export?tz=${tz}&screen=${encodeURIComponent(scr)}`, {}, `lorelamp-logs-${stamp}.txt`);
+      const file = await download(`/logs/export?tz=${tz}&screen=${encodeURIComponent(scr)}`, {}, `lampion-logs-${stamp}.txt`);
       if (file !== null) setExported(file);
     } catch (e) {
       setError(t("system.logs.exportFailed", { error: errorText(e) }));

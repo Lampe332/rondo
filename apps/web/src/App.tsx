@@ -1,13 +1,15 @@
 import { isLang, setLanguage, t } from "./i18n";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { api, ERROR_TEXT, errorText, modelName, postJson, chatName, type Card, type CharInfo, type ChatInfo, type EngineStatus } from "./api";
 import { useFormFactor } from "./app/formfactor";
+import { cardDrafts, useKeptDrafts } from "./app/keptDrafts";
 import { Sidebar, TabBar, TopBar, type Here } from "./app/Sidebar";
 import { useRoute } from "./app/route";
 import { setModelLoaded } from "./app/engineLoad";
 import { useChatSocket } from "./app/useChatSocket";
 import { useEngine } from "./app/useEngine";
 import { useLibrary } from "./app/useLibrary";
+import { useGroups, withGroups } from "./group/data";
 import { ConfirmHost, confirmDelete, confirmRewind } from "./general/confirm";
 import { useStartPage } from "./general/start";
 import { loadGeneral, useGeneral } from "./general/store";
@@ -41,7 +43,10 @@ const loadLibraryPage = () => import("./Library");
 const loadCharacter = () => import("./Character");
 const loadSettings = () => import("./Settings");
 const loadPersonas = () => import("./persona/Personas");
+const loadLore = () => import("./lore/Lore");
 const loadImport = () => import("./import/ImportPage");
+const loadStats = () => import("./stats/Stats");
+const loadGroupPages = () => Promise.all([import("./group/Groups"), import("./group/NewGroup")]);
 const loadBuilder = () => import("./builder/Builder");
 const loadCommands = () => import("./commands");
 const Chat = lazy(() => loadChat().then((m) => ({ default: m.Chat })));
@@ -55,7 +60,11 @@ const CharTools = lazy(() => loadCharacter().then((m) => ({ default: m.CharTools
 const ChatCardExport = lazy(() => loadCharacter().then((m) => ({ default: m.ChatCardExport })));
 const Settings = lazy(() => loadSettings().then((m) => ({ default: m.Settings })));
 const Personas = lazy(() => loadPersonas().then((m) => ({ default: m.Personas })));
+const Lore = lazy(() => loadLore().then((m) => ({ default: m.Lore })));
 const ImportPage = lazy(() => loadImport().then((m) => ({ default: m.ImportPage })));
+const Stats = lazy(() => loadStats().then((m) => ({ default: m.Stats })));
+const Groups = lazy(() => loadGroupPages().then(([m]) => ({ default: m.Groups })));
+const NewGroup = lazy(() => loadGroupPages().then(([, m]) => ({ default: m.NewGroup })));
 const Builder = lazy(() => loadBuilder().then((m) => ({ default: m.Builder })));
 
 /** Runs `fn` once the browser has nothing else to do; returns the cancel. */
@@ -72,7 +81,7 @@ function whenIdle(fn: () => void): () => void {
  *  network (route changes are transitions: the old screen stays until it is there). */
 function usePrefetchScreens() {
   useEffect(
-    () => whenIdle(() => void Promise.all([loadChat(), loadPalette(), loadLibraryPage(), loadCharacter(), loadSettings(), loadPersonas(), loadImport(), loadLayouts()]).catch(() => {})),
+    () => whenIdle(() => void Promise.all([loadChat(), loadPalette(), loadLibraryPage(), loadCharacter(), loadSettings(), loadPersonas(), loadLore(), loadImport(), loadStats(), loadGroupPages(), loadLayouts()]).catch(() => {})),
     [],
   );
 }
@@ -86,10 +95,12 @@ type Toast = { text: string; undo?: () => void };
 export function App() {
   const route = useRoute();
   const form = useFormFactor();
-  const { library, loadError, loadLibrary, loadChats } = useLibrary();
+  const { library: loaded, loadError, loadLibrary, loadChats } = useLibrary();
+  const { groups } = useGroups(loaded);
+  const library = useMemo(() => withGroups(loaded, groups), [loaded, groups]);
   const { engine, engineNote, info: engineInfo, switching, switchTo, waking, unloaded } = useEngine();
   const [toast, setToast] = useState<Toast | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, Card>>({}); // unsaved card edits: "char:3", "chat:12"
+  const drafts = useKeptDrafts(cardDrafts); // unsaved card edits: "char:3", "chat:12"
   const [editing, setEditing] = useState<CharInfo | null>(null); // whose card the editor has loaded
   const [pendingTheme, setPendingTheme] = useState<ThemeId | null>(null); // chosen here, not yet saved
   const [pendingLayout, setPendingLayout] = useState<HomeLayoutId | null>(null);
@@ -97,7 +108,7 @@ export function App() {
   const [pendingPersona, setPendingPersona] = useState<number | null>(null); // switched to here, not yet confirmed
   const chatId = route.view === "chat" ? route.chatId : null;
   const toastText = useCallback((text: string) => setToast({ text }), []);
-  const { online, busy, chat, setChat, notice, last, isOpen, send } = useChatSocket(chatId, loadLibrary, loadChats, toastText);
+  const { online, busy, chat, setChat, notice, last, isOpen, send, sendText } = useChatSocket(chatId, loadLibrary, loadChats, toastText);
   usePrefetchScreens();
   // The general settings (tab "Allgemein"): read once, then kept current by the socket.
   const { undo_secs: undoSecs } = useGeneral().value;
@@ -150,14 +161,11 @@ export function App() {
     }
   };
 
-  const setDraft = (key: string, card: Card | null) =>
-    setDrafts((d) => {
-      const { [key]: _old, ...rest } = d;
-      return card ? { ...rest, [key]: card } : rest;
-    });
+  /** `sent`: drop the draft only while it still is what was saved. */
+  const setDraft = (key: string, card: Card | null, sent?: Card) => cardDrafts.set(key, card, sent);
 
   /** Soft delete with one step of undo; `what` is "characters" or "chats". */
-  const remove = async (what: "characters" | "chats", id: number, label: string) => {
+  const remove = async (what: "characters" | "chats", id: number, label: string, onUndo?: () => void) => {
     const ids = what === "chats" ? { chat_id: id } : { character_id: id };
     if (!(await confirmDelete(label))) return false;
     logEvent("info", "chat", what === "chats" ? "Chat löschen" : "Figur löschen", ids);
@@ -167,6 +175,7 @@ export function App() {
         text: t("shell.toast.deleted", { what: label }),
         undo: () => {
           logEvent("info", "chat", "Löschen rückgängig", ids);
+          onUndo?.();
           setToast(null);
           api(`/${what}/${id}/restore`, { method: "POST" }).catch((e) => setToast({ text: t("shell.toast.restoreFailed", { error: errorText(e) }) }));
         },
@@ -216,7 +225,7 @@ export function App() {
   const fork = async (id: number, from: ChatInfo) => {
     logEvent("info", "chat", "Abzweigen", { chat_id: from.id, data: { message_id: id } });
     try {
-      const title = from.title && `${from.title} (Abzweig)`.slice(0, 80);
+      const title = from.title && t("shell.fork.title", { title: from.title }).slice(0, 80);
       const { chat_id } = await postJson<{ chat_id: number }>(`/messages/${id}/fork`, { title });
       location.hash = `#/chat/${chat_id}`;
       setToast({ text: t("shell.toast.forked") });
@@ -415,9 +424,12 @@ export function App() {
     view = (
       <Chat
         chat={shown}
+        characters={library?.characters}
+        onRename={(title) => chat && void renameChat(chat.chat, title)}
         personas={personas}
         activePersonaId={activePersona}
         onPersona={(id) => chat && void bindPersona(chat.chatId, id)}
+        onNew={(id) => void openChat(id, true)}
         engine={engine}
         unloaded={unloaded}
         ctx={engineInfo?.model.ctx ?? null}
@@ -430,7 +442,7 @@ export function App() {
             chat_id: route.chatId,
             data: { chars: text.length, socket: isOpen() },
           });
-          send({ type: "send", chat_id: route.chatId, text });
+          return sendText(route.chatId, text);
         }}
         onStop={() => {
           logEvent("info", "chat", "Stop", { chat_id: route.chatId });
@@ -460,7 +472,7 @@ export function App() {
           key={key}
           source={{ kind: "chat", chatId: id }}
           draft={drafts[key]}
-          onDraft={(card) => setDraft(key, card)}
+          onDraft={(card, sent) => setDraft(key, card, sent)}
           onLoaded={setEditing}
           onDelete={() => {}}
           onMissing={missing}
@@ -493,11 +505,15 @@ export function App() {
             activePersonaId={activePersona}
             rev={library}
             draft={drafts[key]}
-            onDraft={(card) => setDraft(key, card)}
+            onDraft={(card, sent) => setDraft(key, card, sent)}
             onLoaded={setEditing}
             onDelete={(c) => {
-              setDraft(key, null);
-              void remove("characters", c.id, t("shell.page.quoted", { name: c.name })).then((ok) => ok && (location.hash = "#/chars"));
+              const unsaved = drafts[key];
+              void remove("characters", c.id, t("shell.page.quoted", { name: c.name }), () => unsaved && setDraft(key, unsaved)).then((ok) => {
+                if (!ok) return;
+                setDraft(key, null);
+                location.hash = "#/chars";
+              });
             }}
             onMissing={missing}
           />
@@ -507,7 +523,7 @@ export function App() {
             rev={library}
             onNew={() => addChat(id)}
             onRename={(c, title) => void renameChat(c, title)}
-            onDelete={(c: ChatInfo) => void remove("chats", c.id, `„${chatName(c)}“`)}
+            onDelete={(c: ChatInfo) => void remove("chats", c.id, t("shell.page.quoted", { name: chatName(c) }))}
           />
         ) : (
           <div className="view">{library && <p className="page empty-line">{t("shell.page.charGone")}</p>}</div>
@@ -536,10 +552,18 @@ export function App() {
         onToast={(text) => setToast({ text })}
       />
     );
+  } else if (route.view === "lore") {
+    view = <Lore characters={library ? library.characters : null} sel={route.sel} onToast={setToast} />;
   } else if (route.view === "builder") {
     view = <Builder library={library} from={route.from} onToast={(text) => setToast({ text })} />;
   } else if (route.view === "import") {
     view = <ImportPage library={library} />;
+  } else if (route.view === "stats") {
+    view = <Stats library={library} />;
+  } else if (route.view === "groups") {
+    view = <Groups library={library} onDelete={(id, label) => void remove("chats", id, `„${label}“`)} />;
+  } else if (route.view === "group-new") {
+    view = <NewGroup key={route.ids.join()} library={library} ids={route.ids} />;
   } else if (route.view === "library") {
     view = (
       <Library
@@ -572,12 +596,18 @@ export function App() {
   const atHub = route.view === "hub";
   const atSettings = route.view === "app-settings";
   const atPersonas = route.view === "personas";
+  const atLore = route.view === "lore";
+  const atStats = route.view === "stats";
+  const atGroups = route.view === "groups" || route.view === "group-new" || (route.view === "chat" && !!chat?.group);
   const here: Here = {
     hub: atHub,
-    library: !atHub && !atSettings && !atPersonas && route.view !== "chat" && route.view !== "chat-card",
+    library: !atHub && !atSettings && !atPersonas && !atLore && !atStats && !atGroups && route.view !== "chat" && route.view !== "chat-card",
     // A phone's bottom bar has no place for models: there "Vorschläge" is a settings tab like the others.
     settings: atSettings && (form === "phone" || route.tab !== "suggestions"),
     personas: atPersonas,
+    lore: atLore,
+    stats: atStats,
+    groups: atGroups,
     chatId,
     models: form !== "phone" && atSettings && route.tab === "suggestions",
   };
@@ -587,7 +617,7 @@ export function App() {
   const persona = { personas, activePersona, onActivate: (id: number) => void activatePersona(id) };
   return (
     // Phones show the two destinations as a bottom bar on the top-level screens only.
-    <div className={`app ${atHub || atSettings || route.view === "library" || route.view === "import" || (route.view === "personas" && route.sel === null) ? "with-bar" : "detail"}`}>
+    <div className={`app ${atHub || atSettings || route.view === "library" || route.view === "import" || atStats || (route.view === "groups" || (route.view === "personas" || route.view === "lore") && route.sel === null) ? "with-bar" : "detail"}`}>
       {/* A tablet has its own navigation: a rail in place of the sidebar (see app/formfactor.ts). */}
       {form === "tablet" ? (
         <Suspense fallback={null}>
@@ -608,7 +638,7 @@ export function App() {
       {/* A side screen opened straight from the address shows an empty page until its chunk is there. */}
       <Suspense fallback={<div className="view" aria-busy="true" />}>{view}</Suspense>
 
-      <TabBar here={here} status={status} onSearch={() => setPalette("")} />
+      <TabBar here={here} status={status} />
 
       {toast && (
         <div className="toast" role="status" key={toast.text}>

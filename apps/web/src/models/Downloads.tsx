@@ -6,6 +6,7 @@ import { rich } from "../i18n/rich";
 import { t, texts } from "../i18n";
 import { useId, useState, type FormEvent } from "react";
 import { postJson } from "../api";
+import { onOtherDevice } from "../phone/shell";
 import { Icon } from "../ui";
 import {
   downloadAction,
@@ -76,6 +77,7 @@ export function DownloadsPanel({ empty }: { empty: string | null }) {
           <DownloadRow key={d.id} d={d} />
         ))}
       </ul>
+      {onOtherDevice && <p className="help">{t("models.dl.onPc")}</p>}
       {folder && (
         <p className="help dl-folder" title={folder}>
           {t("models.dl.folder", { folder })}
@@ -128,7 +130,7 @@ function DownloadRow({ d }: { d: Download }) {
             </>
           )}
         </span>
-        {!confirm && (
+        {!confirm && !onOtherDevice && (
           <span className="dl-actions">
             {(d.state === "running" || d.state === "queued") && (
               <button type="button" className="btn sm ghost" onClick={() => void act("pause")}>
@@ -258,10 +260,14 @@ export function TierPicker({ r, onStarted }: { r: Resolved; onStarted?: () => vo
         </label>
       )}
       <div className="tp-go">
-        <button type="button" className="btn primary" disabled={!choice || busy} onClick={() => void start()}>
-          <Icon name="download" small />
-          {choice ? t("models.tp.get", { size: size(choice.size + (proj && projFile ? projFile.size : 0)) }) : t("models.get")}
-        </button>
+        {onOtherDevice ? (
+          <span className="help">{t("models.get.onPc")}</span>
+        ) : (
+          <button type="button" className="btn primary" disabled={!choice || busy} onClick={() => void start()}>
+            <Icon name="download" small />
+            {choice ? t("models.tp.get", { size: size(choice.size + (proj && projFile ? projFile.size : 0)) }) : t("models.get")}
+          </button>
+        )}
         {r.license && <span className="help">{t("models.tp.license", { license: r.license })}</span>}
       </div>
       {error && <p className="bad">{error}</p>}

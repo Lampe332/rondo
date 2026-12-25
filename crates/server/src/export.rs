@@ -8,6 +8,8 @@ use serde_json::{json, Value};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
+use rp_core::st_chat::Zone;
+
 use crate::logs::fmt_ts;
 use crate::store::{Res, Store};
 
@@ -72,9 +74,9 @@ pub(crate) struct Transcript {
 impl Transcript {
     fn name_of<'a>(&'a self, line: &'a Line) -> &'a str {
         match (&line.name, line.is_user) {
-            (Some(n), true) => n,
+            (Some(n), _) => n,
             (None, true) => &self.persona,
-            (_, false) => &self.character,
+            (None, false) => &self.character,
         }
     }
 }
@@ -85,8 +87,10 @@ pub(crate) fn transcript(s: &Store, chat_id: i64) -> Res<Option<Transcript>> {
     let Some(info) = s.chat_info(chat_id)? else { return Ok(None) };
     let Some((character, _)) = s.chat_character_card(chat_id)? else { return Ok(None) };
     let persona = s.chat_persona(chat_id)?;
+    // A group is named by its members; its lines carry the name of the figure that wrote them.
+    let members = s.group(chat_id)?.map(|g| g.members.into_iter().map(|m| m.name).collect::<Vec<_>>().join(", "));
     Ok(Some(Transcript {
-        character: character.card.name,
+        character: members.filter(|m| !m.is_empty()).unwrap_or(character.card.name),
         persona: persona.name,
         title: info.title,
         created: info.created_at,
@@ -94,14 +98,9 @@ pub(crate) fn transcript(s: &Store, chat_id: i64) -> Res<Option<Transcript>> {
     }))
 }
 
-/// Minutes east of UTC, limited to the zones that exist.
-pub(crate) fn clamp_tz(tz: i32) -> i32 {
-    tz.clamp(-14 * 60, 14 * 60)
-}
-
 /// `2026-11-15 14:03` in the asking device's time.
-fn local_minute(seconds: i64, tz: i32) -> String {
-    fmt_ts(seconds * 1000, tz)[..16].to_string()
+fn local_minute(seconds: i64, zone: &Zone) -> String {
+    fmt_ts(seconds * 1000, zone.at(seconds))[..16].to_string()
 }
 
 /// ISO 8601 in UTC with milliseconds, as SillyTavern writes `send_date` (`Date.toISOString()`).
@@ -111,8 +110,8 @@ fn iso_utc(seconds: i64) -> String {
 }
 
 /// SillyTavern's `humanizedDateTime`: `2026-11-15@14h03m09s000ms`.
-fn humanized(seconds: i64, tz: i32) -> String {
-    let t = fmt_ts(seconds * 1000, tz);
+fn humanized(seconds: i64, zone: &Zone) -> String {
+    let t = fmt_ts(seconds * 1000, zone.at(seconds));
     format!("{}@{}h{}m{}s{}ms", &t[..10], &t[11..13], &t[14..16], &t[17..19], &t[20..23])
 }
 
@@ -128,16 +127,16 @@ fn md_escape(s: &str) -> String {
     out
 }
 
-/// The chat in one of the formats. `tz`: minutes east of UTC for the dates in the head.
-pub(crate) fn render(t: &Transcript, format: Format, tz: i32) -> String {
+/// The chat in one of the formats. `zone`: the asking device's clock for the dates in the head.
+pub(crate) fn render(t: &Transcript, format: Format, zone: &Zone) -> String {
     match format {
-        Format::Markdown => markdown(t, tz),
-        Format::Text => text(t, tz),
-        Format::SillyTavern => sillytavern(t, tz),
+        Format::Markdown => markdown(t, zone),
+        Format::Text => text(t, zone),
+        Format::SillyTavern => sillytavern(t, zone),
     }
 }
 
-fn markdown(t: &Transcript, tz: i32) -> String {
+fn markdown(t: &Transcript, zone: &Zone) -> String {
     let mut out = format!("# {}", md_escape(&t.character));
     if !t.title.is_empty() {
         out += &format!(" · {}", md_escape(&t.title));
@@ -146,7 +145,7 @@ fn markdown(t: &Transcript, tz: i32) -> String {
         "\n\n- **Figur:** {}\n- **Persona:** {}\n- **Datum:** {}\n- **Nachrichten:** {}\n\n---\n",
         md_escape(&t.character),
         md_escape(&t.persona),
-        local_minute(t.created, tz),
+        local_minute(t.created, zone),
         t.lines.len()
     );
     for line in &t.lines {
@@ -155,12 +154,12 @@ fn markdown(t: &Transcript, tz: i32) -> String {
     out
 }
 
-fn text(t: &Transcript, tz: i32) -> String {
+fn text(t: &Transcript, zone: &Zone) -> String {
     let mut out = t.character.clone();
     if !t.title.is_empty() {
         out += &format!(" · {}", t.title);
     }
-    out += &format!("\nFigur: {}\nPersona: {}\nDatum: {}\n", t.character, t.persona, local_minute(t.created, tz));
+    out += &format!("\nFigur: {}\nPersona: {}\nDatum: {}\n", t.character, t.persona, local_minute(t.created, zone));
     for line in &t.lines {
         out += &format!("\n{}:\n{}\n", t.name_of(line), line.text.trim_end());
     }
@@ -170,11 +169,11 @@ fn text(t: &Transcript, tz: i32) -> String {
 /// SillyTavern's chat file: a head object, then one object per message, one per line and without
 /// a line break at the end (as SillyTavern saves them). The names in the head are only read by
 /// older versions; `chat_metadata` stays empty so SillyTavern gives the chat its own `integrity`.
-fn sillytavern(t: &Transcript, tz: i32) -> String {
+fn sillytavern(t: &Transcript, zone: &Zone) -> String {
     let head = json!({
         "user_name": t.persona,
         "character_name": t.character,
-        "create_date": humanized(t.created, tz),
+        "create_date": humanized(t.created, zone),
         "chat_metadata": {},
     });
     let mut lines = vec![head.to_string()];
@@ -225,12 +224,12 @@ pub(crate) fn safe_name(s: &str) -> String {
 }
 
 /// `Mara Voss - Romanze - 2026-11-15-1403.md`: character, title (if any) and when the chat began.
-pub(crate) fn file_name(t: &Transcript, format: Format, tz: i32) -> String {
+pub(crate) fn file_name(t: &Transcript, format: Format, zone: &Zone) -> String {
     let mut stem = t.character.clone();
     if !t.title.is_empty() {
         stem += &format!(" - {}", t.title);
     }
-    let stamp = crate::logs::file_stamp(t.created * 1000, tz);
+    let stamp = crate::logs::file_stamp(t.created * 1000, zone.at(t.created));
     format!("{} - {stamp}.{}", safe_name(&stem), format.ext())
 }
 
@@ -267,8 +266,8 @@ pub(crate) const ZIP_MAX: usize = 500;
 
 /// Several chats in one ZIP; equal file names get ` (2)`, ` (3)` … `now`: Unix seconds, the time
 /// stamp of the entries.
-pub(crate) fn archive(chats: &[Transcript], format: Format, tz: i32, now: i64) -> Res<Vec<u8>> {
-    let t = fmt_ts(now * 1000, tz);
+pub(crate) fn archive(chats: &[Transcript], format: Format, zone: &Zone, now: i64) -> Res<Vec<u8>> {
+    let t = fmt_ts(now * 1000, zone.at(now));
     let num = |a: usize, b: usize| t[a..b].parse::<u16>().unwrap_or(0);
     let stamp = zip::DateTime::from_date_and_time(num(0, 4), num(5, 7) as u8, num(8, 10) as u8, num(11, 13) as u8, num(14, 16) as u8, num(17, 19) as u8)
         .unwrap_or_default();
@@ -276,7 +275,7 @@ pub(crate) fn archive(chats: &[Transcript], format: Format, tz: i32, now: i64) -
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     let mut used: Vec<String> = Vec::new();
     for chat in chats {
-        let name = file_name(chat, format, tz);
+        let name = file_name(chat, format, zone);
         let mut unique = name.clone();
         let mut n = 2;
         while used.iter().any(|u| u.eq_ignore_ascii_case(&unique)) {
@@ -285,7 +284,7 @@ pub(crate) fn archive(chats: &[Transcript], format: Format, tz: i32, now: i64) -
             n += 1;
         }
         zip.start_file(unique.as_str(), options)?;
-        zip.write_all(render(chat, format, tz).as_bytes())?;
+        zip.write_all(render(chat, format, zone).as_bytes())?;
         used.push(unique);
     }
     Ok(zip.finish()?.into_inner())
@@ -356,7 +355,7 @@ mod tests {
     #[test]
     fn sillytavern_round_trip_keeps_count_order_text_and_sides() {
         let chat = sample_chat();
-        let file = render(&chat, Format::SillyTavern, 60);
+        let file = render(&chat, Format::SillyTavern, &Zone::new(60, ""));
         assert!(!file.ends_with('\n'));
         let back = read_st(&file).unwrap();
         assert_eq!(back.head["user_name"], "Lukas");
@@ -377,12 +376,12 @@ mod tests {
     #[test]
     fn markdown_and_text_carry_head_and_every_message() {
         let chat = sample_chat();
-        let md = render(&chat, Format::Markdown, 60);
+        let md = render(&chat, Format::Markdown, &Zone::new(60, ""));
         assert!(md.starts_with("# Kapitän Ilse · Sturm\n"));
         assert!(md.contains("- **Figur:** Kapitän Ilse\n- **Persona:** Lukas\n- **Datum:** 2025-11-15 15:03\n"));
         assert!(md.contains("\n**Bea**\n\nDanke!\n\n\"Wohin geht es?\"\n"));
         assert_eq!(md.matches("\n**Kapitän Ilse**\n").count(), 2);
-        let txt = render(&chat, Format::Text, 0);
+        let txt = render(&chat, Format::Text, &Zone::new(0, ""));
         assert!(txt.starts_with("Kapitän Ilse · Sturm\nFigur: Kapitän Ilse\nPersona: Lukas\nDatum: 2025-11-15 14:03\n"));
         assert!(txt.contains("\nLukas:\nIch halte mich fest.\n"));
         assert!(!txt.contains("**"));
@@ -418,9 +417,11 @@ mod tests {
 
         let mut chat = sample_chat();
         chat.character = "../Mara:Voss".into();
-        assert_eq!(file_name(&chat, Format::Markdown, 0), "Mara_Voss - Sturm - 2025-11-15-1403.md");
+        assert_eq!(file_name(&chat, Format::Markdown, &Zone::new(0, "")), "Mara_Voss - Sturm - 2025-11-15-1403.md");
         chat.title.clear();
-        assert_eq!(file_name(&chat, Format::SillyTavern, 60), "Mara_Voss - 2025-11-15-1503.jsonl");
+        assert_eq!(file_name(&chat, Format::SillyTavern, &Zone::new(60, "")), "Mara_Voss - 2025-11-15-1503.jsonl");
+        // Read in summer (+120), written as the clock showed it in November (+60).
+        assert_eq!(file_name(&chat, Format::SillyTavern, &Zone::new(120, "0:60,1774746000:120")), "Mara_Voss - 2025-11-15-1503.jsonl");
 
         let d = disposition("Kapitän Ilse - 2025-11-15-1403.md");
         assert_eq!(d, "attachment; filename=\"Kapitaen Ilse - 2025-11-15-1403.md\"; filename*=UTF-8''Kapit%C3%A4n%20Ilse%20-%202025-11-15-1403.md");
@@ -429,7 +430,7 @@ mod tests {
     #[test]
     fn zip_names_stay_unique() {
         let chat = sample_chat();
-        let bytes = archive(&[chat.clone(), chat.clone(), chat], Format::Text, 0, 1_763_215_380).unwrap();
+        let bytes = archive(&[chat.clone(), chat.clone(), chat], Format::Text, &Zone::new(0, ""), 1_763_215_380).unwrap();
         let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
         let names: Vec<String> = archive.file_names().map(String::from).collect();
         let mut sorted = names.clone();

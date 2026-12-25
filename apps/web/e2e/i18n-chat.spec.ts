@@ -47,10 +47,11 @@ async function editing(page: Page) {
  *  nothing is typed there (phone). */
 async function look(page: Page) {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  const button = page.locator(".cv-look-btn:visible, .cv-look-box:visible").first();
+  const button = page.locator(".cv-panel-btn:visible, .cv-panel-box:visible").first();
   await button.click();
   const panel = page.locator(".cv-panel");
   await expect(panel).toBeVisible();
+  await panel.locator("#cv-tab-look").click();
   return panel;
 }
 

@@ -47,7 +47,10 @@ type EditorProps = {
   isActive: boolean;
   isLast: boolean;
   draft: Draft | undefined;
-  onDraft: (d: Draft | null) => void;
+  /** `sent`: drop the draft only while it still is this one. */
+  onDraft: (d: Draft | null, sent?: Draft) => void;
+  /** The new persona exists: this editor goes on as its editor. */
+  onCreated: (p: Persona, sent: Draft) => void;
   onActivate: (id: number) => void;
   onChanged: () => Promise<void>;
   onToast: (text: string) => void;
@@ -107,10 +110,10 @@ function Choices<T extends string | boolean>(props: {
   );
 }
 
-export function PersonaEditor({ persona, isActive, isLast, draft, onDraft, onActivate, onChanged, onToast }: EditorProps) {
+export function PersonaEditor({ persona, isActive, isLast, draft, onDraft, onCreated, onActivate, onChanged, onToast }: EditorProps) {
   const fresh = persona === null;
   const saved = draftOf(persona);
-  const text = draft ?? saved;
+  const text = draft ? { ...saved, ...draft } : saved;
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState("");
   // Picture changes are staged like the text: nothing happens until "Speichern".
@@ -120,6 +123,11 @@ export function PersonaEditor({ persona, isActive, isLast, draft, onDraft, onAct
   const [confirming, setConfirming] = useState(false);
 
   useEffect(() => () => void (picked && URL.revokeObjectURL(picked.url)), [picked]);
+  // A kept draft that was saved after all.
+  useEffect(() => {
+    if (persona) onDraft(null, draftOf(persona));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const base: Persona = persona ?? { id: 0, ...draftOf(null), name: text.name, has_avatar: false, avatar_rev: 0, avatar_pos: [50, 50], created_at: 0, updated_at: 0 };
   const shownPicture = { ...base, name: text.name.trim() || "?", has_avatar: !resetPicture && base.has_avatar };
@@ -135,7 +143,7 @@ export function PersonaEditor({ persona, isActive, isLast, draft, onDraft, onAct
   const edit = (patch: Partial<Draft>) => {
     const next = { ...text, ...patch };
     onDraft(sameDraft(next, saved) ? null : next);
-    setState("idle");
+    setState((s) => (s === "saving" ? s : "idle"));
   };
   const discard = () => {
     onDraft(null);
@@ -148,6 +156,7 @@ export function PersonaEditor({ persona, isActive, isLast, draft, onDraft, onAct
   const save = async () => {
     setState("saving");
     setError("");
+    const sent = draft ?? saved;
     const body = {
       name,
       pronouns,
@@ -164,7 +173,10 @@ export function PersonaEditor({ persona, isActive, isLast, draft, onDraft, onAct
       let id = persona?.id;
       if (fresh) {
         logEvent("info", "settings", "Persona angelegt", { data });
-        id = (await postJson<Persona>("/personas", body)).id;
+        const made = await postJson<Persona>("/personas", body);
+        id = made.id;
+        // From here on it is an existing one: a picture that fails is tried again on it.
+        onCreated(made, sent);
       } else if (textDirty) {
         logEvent("info", "settings", "Persona geändert", { data: { id, ...data } });
         await postJson(`/personas/${id}`, body, "PUT");
@@ -174,13 +186,13 @@ export function PersonaEditor({ persona, isActive, isLast, draft, onDraft, onAct
       if (hasPicture && !resetPicture && (posDirty || (fresh && pos))) {
         await postJson(`/personas/${id}/avatar-position`, { x: shownPos[0], y: shownPos[1] }, "PUT");
       }
-      onDraft(null);
-      setPicked(null);
-      setResetPicture(false);
-      setPos(null);
+      // What was typed or picked while it saved stays.
+      if (!fresh) onDraft(null, sent);
+      setPicked((v) => (v === picked ? null : v));
+      setResetPicture((v) => (v === resetPicture ? false : v));
+      setPos((v) => (v === pos ? null : v));
       await onChanged();
       setState("saved");
-      if (fresh) location.hash = `#/personas/${id}`;
     } catch (e) {
       setError(errorText(e));
       setState("idle");

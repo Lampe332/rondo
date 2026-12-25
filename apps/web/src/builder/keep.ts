@@ -1,11 +1,15 @@
 // The unsaved draft survives a reload: the texts in localStorage, the picked picture (a file that
 // can be several MB) in IndexedDB. Both are per device; nothing goes to the server until "Speichern".
 
+import type { CharInfo } from "../api";
 import { emptyDraft, emptyPlan, type Draft, type Plan } from "./draft";
 
 export type Step = "plan" | "build" | "preview";
 
-export type Kept = { plan: Plan; draft: Draft; from: number | null; step: Step };
+/** The character this draft already became, when only its picture is still missing. */
+export type Made = { info: CharInfo; draft: Draft };
+
+export type Kept = { plan: Plan; draft: Draft; from: number | null; step: Step; made?: Made | null };
 
 const KEY = "rp-builder-draft";
 
@@ -20,6 +24,7 @@ export function loadKept(): Kept {
       draft: { ...fresh.draft, ...v.draft },
       from: typeof v.from === "number" ? v.from : null,
       step: v.step === "build" || v.step === "preview" ? v.step : "plan",
+      made: typeof v.made?.info?.id === "number" && v.made.draft ? v.made : null,
     };
   } catch {
     return fresh;

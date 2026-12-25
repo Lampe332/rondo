@@ -2,9 +2,10 @@
 
 import { when } from "../api";
 import { t } from "../i18n";
+import { RecentFace } from "../group/Faces";
 import { hueStyle, Portrait } from "../ui";
-import { Figures, LeadActions, quote, Shelf, SOON, who, type ViewProps } from "./blocks";
-import { FigureLines, FirstSteps, Fresh, LayoutSwitch, ModelStrip, SoonLine } from "./extras";
+import { Figures, LeadActions, quote, Shelf, who, type ViewProps } from "./blocks";
+import { FigureLines, FirstSteps, Fresh, GroupLink, HomeFoot, LayoutSwitch, ModelStrip } from "./extras";
 
 const SIDE_FIGS = 3; // "Schnell starten" beside the stage's panel on wide windows
 
@@ -40,7 +41,7 @@ export function Stage({ data, notes, engine, layout, onImport, onNewChat }: View
             </span>
             <div className="stage-inner">
               <a href={`#/chat/${lead.chat.id}`} className="stage-pic" data-log-label="Weiterschreiben" tabIndex={-1} aria-hidden="true">
-                <Portrait who={who(lead)} className="pic" />
+                <RecentFace who={who(lead)} className="pic" />
               </a>
               <div className="stage-panel">
                 <span className="who">
@@ -82,7 +83,7 @@ export function Stage({ data, notes, engine, layout, onImport, onNewChat }: View
                 {recent.slice(1, 9).map((r) => (
                   <a key={r.chat.id} className="read-card" href={`#/chat/${r.chat.id}`} style={hueStyle(r.name)} data-log-label="Chat öffnen">
                     <span className="rc-top">
-                      <Portrait who={who(r)} className="av" />
+                      <RecentFace who={who(r)} className="av" />
                       <span className="rc-who">
                         <b>{r.name}</b>
                         <span>{r.chat.title || when(r.chat.updated_at)}</span>
@@ -100,16 +101,19 @@ export function Stage({ data, notes, engine, layout, onImport, onNewChat }: View
             <section aria-labelledby="row-chars">
               <h2 className="sec" id="row-chars">
                 {t("system.hub.yourFigures")}
-                <a className="sec-link" href="#/chars">
-                  {t("system.hub.showAllShort")}
-                </a>
+                <span className="hx-sec-links">
+                  <GroupLink characters={characters} className="sec-link" />
+                  <a className="sec-link" href="#/chars">
+                    {t("system.hub.showAllShort")}
+                  </a>
+                </span>
               </h2>
               <Figures list={byUse.slice(0, 12)} onImport={onImport} shelf />
             </section>
           )}
 
           <Fresh list={fresh} id="fresh-c" className="hx-fresh-row" />
-          <SoonLine items={SOON} />
+          <HomeFoot />
         </div>
       </div>
     </div>

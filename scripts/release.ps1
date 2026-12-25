@@ -1,4 +1,4 @@
-# Builds the release files of Lorelamp: the Windows installer (NSIS, through the Tauri CLI) and a
+# Builds the release files of Lampion: the Windows installer (NSIS, through the Tauri CLI) and a
 # portable EXE, named after the version, plus SHA256SUMS.txt. Publishes nothing (no push, tag or
 # GitHub release); see docs/releasing.md for the whole flow.
 #

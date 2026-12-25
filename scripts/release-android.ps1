@@ -1,4 +1,4 @@
-# Builds the Android app of Lorelamp (apps/mobile) as a signed release APK for arm64, named after
+# Builds the Android app of Lampion (apps/mobile) as a signed release APK for arm64, named after
 # the version, and adds its checksum to SHA256SUMS.txt. Publishes nothing.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\release-android.ps1 [-OutDir <folder>]

@@ -18,12 +18,15 @@ pub struct Idle {
     /// Since when nothing happened: the last finished reply or the moment the model became ready.
     /// None: nothing is loaded that could be unloaded.
     pub since: Option<Instant>,
+    /// Why no model comes up right now, as a code for the chat (`port_busy`, `no_profile`,
+    /// `model_failed`): a message ends with it instead of waiting. None: nothing in the way.
+    pub blocked: Option<&'static str>,
 }
 
 impl Idle {
     /// Unload now (the caller made sure no reply is being written).
     pub fn unload(&mut self) {
-        *self = Idle { unloaded: true, waking: false, since: None };
+        *self = Idle { unloaded: true, ..Idle::default() };
     }
 
     /// Load again. Answers whether it was unloaded (only then does anything change).
@@ -33,25 +36,44 @@ impl Idle {
         }
         self.unloaded = false;
         self.waking = true;
+        self.blocked = None;
         true
     }
 
     /// A model server event from the supervisor (`starting`, `ready`, `failed`, …).
     pub fn event(&mut self, event: &str, now: Instant) {
         match event {
-            "starting" | "switching" => self.waking = !self.unloaded,
+            "starting" | "switching" => {
+                self.waking = !self.unloaded;
+                self.blocked = None;
+            }
+            "foreign" => self.blocked = None,
             "ready" => {
                 self.waking = false;
+                self.blocked = None;
                 self.since = Some(now);
             }
             // A crash is restarted by the supervisor: still on its way up, but nothing to unload.
-            "crashed" => self.since = None,
-            "failed" => {
-                self.waking = false;
+            "crashed" => {
+                self.waking = !self.unloaded;
+                self.blocked = None;
                 self.since = None;
             }
+            "failed" => {
+                self.block("model_failed");
+                self.since = None;
+            }
+            "port_busy" => self.block("port_busy"),
+            "no_profile" => self.block("no_profile"),
+            "config_unreadable" => self.block("model_failed"),
             _ => {}
         }
+    }
+
+    /// No model comes up for this reason: whoever waits for it stops waiting.
+    fn block(&mut self, code: &'static str) {
+        self.waking = false;
+        self.blocked = Some(code);
     }
 
     /// A reply was finished (or stopped): the quiet time starts again.
@@ -78,6 +100,29 @@ pub fn limit(minutes: u32, minute: Duration) -> Option<Duration> {
 mod tests {
     use super::*;
 
+    /// Whatever keeps the model from coming up ends the waiting; a crash (it is being restarted)
+    /// does not.
+    #[test]
+    fn what_ends_the_waiting_for_the_model() {
+        let now = Instant::now();
+        for (event, code) in [("port_busy", "port_busy"), ("no_profile", "no_profile"), ("failed", "model_failed"), ("config_unreadable", "model_failed")] {
+            let mut idle = Idle::default();
+            idle.unload();
+            assert!(idle.load() && idle.waking);
+            idle.event(event, now);
+            assert_eq!((idle.waking, idle.blocked), (false, Some(code)), "{event}");
+            idle.event("starting", now);
+            assert_eq!((idle.waking, idle.blocked), (true, None), "a new start after {event}");
+        }
+        let mut idle = Idle::default();
+        idle.event("ready", now);
+        idle.event("crashed", now);
+        assert!(idle.waking, "the supervisor starts it again: a message waits");
+        idle.unload();
+        idle.event("crashed", now);
+        assert!(!idle.waking, "unloaded: nothing is on its way up");
+    }
+
     #[test]
     fn unload_and_load_again() {
         let now = Instant::now();
@@ -85,7 +130,7 @@ mod tests {
         idle.event("starting", now);
         assert!(idle.waking, "a message sent while the model starts waits for it");
         idle.event("ready", now);
-        assert_eq!(idle, Idle { unloaded: false, waking: false, since: Some(now) });
+        assert_eq!(idle, Idle { since: Some(now), ..Idle::default() });
         assert!(!idle.load(), "loading a loaded model changes nothing");
         idle.unload();
         assert!(idle.unloaded && idle.since.is_none());

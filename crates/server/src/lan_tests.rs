@@ -301,7 +301,7 @@ async fn search_in_the_wifi() {
 async fn manifest_start_address() {
     let dir = fresh("lan-manifest");
     std::fs::create_dir_all(dir.join("web")).unwrap();
-    std::fs::write(dir.join("web").join("manifest.webmanifest"), r#"{"name":"Lorelamp","start_url":"/"}"#).unwrap();
+    std::fs::write(dir.join("web").join("manifest.webmanifest"), r#"{"name":"Lampion","start_url":"/"}"#).unwrap();
     let running = server(&dir).await;
     let get = |port: u16, token: &str| {
         let url = format!("http://127.0.0.1:{port}/manifest.webmanifest?token={token}");

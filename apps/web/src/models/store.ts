@@ -32,6 +32,11 @@ export function loadDownloads(): Promise<void> {
   return loading;
 }
 
+/** The connection is back: events may have been missed. A list nobody asked for stays unread. */
+export function reloadDownloads() {
+  if (snap.list !== null) void loadDownloads();
+}
+
 /** A socket event: one download changed, or left the list. */
 export function applyDownloadEvent(ev: DownloadEvent) {
   const list = snap.list;

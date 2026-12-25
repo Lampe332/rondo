@@ -2,7 +2,7 @@ import type { Fully } from "../types";
 import type { tutorialDe } from "./tutorial.de";
 
 export const tutorialEn: Fully<typeof tutorialDe> = {
-  "tutorial.dialog": "Getting started with Lorelamp",
+  "tutorial.dialog": "Getting started with Lampion",
   "tutorial.later": "Later",
   "tutorial.back": "Back",
   "tutorial.skip": "Skip",
@@ -23,7 +23,7 @@ export const tutorialEn: Fully<typeof tutorialDe> = {
   "tutorial.model.lead": "The model writes what your characters say. It runs on your machine. No account, no subscription.",
   "tutorial.model.ready": "Set up: {name}",
   "tutorial.model.readySome": "A model is set up.",
-  "tutorial.model.todo": "Lorelamp suggests models that fit your PC. A download takes a few minutes, depending on its size.",
+  "tutorial.model.todo": "Lampion suggests models that fit your PC. A download takes a few minutes, depending on its size.",
   "tutorial.model.atPc": "You set up the model on the PC itself. Here you can just carry on.",
 
   "tutorial.figure.title": "Get a character",

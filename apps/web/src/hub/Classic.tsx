@@ -3,9 +3,10 @@
 import { when, type Recent } from "../api";
 import { t } from "../i18n";
 import { rich } from "../i18n/rich";
-import { hueStyle, Portrait } from "../ui";
-import { AddCard, Aura, FEW, Figures, GoOn, Poster, quote, SOON, who, type ViewProps } from "./blocks";
-import { FirstSteps, Fresh, LayoutSwitch, ModelStrip, SoonLine } from "./extras";
+import { RecentFace } from "../group/Faces";
+import { hueStyle } from "../ui";
+import { AddCard, Aura, FEW, Figures, GoOn, Poster, quote, who, type ViewProps } from "./blocks";
+import { FirstSteps, Fresh, GroupLink, HomeFoot, LayoutSwitch, ModelStrip } from "./extras";
 
 const MORE_CHATS = 6; // rows under the lead
 const CHARACTERS = 6; // posters in the characters column (two rows of three, three of two)
@@ -37,7 +38,7 @@ export function Classic({ data, notes, engine, layout, onImport }: ViewProps) {
             {lead && (
               <a className="resume cl-lead" href={`#/chat/${lead.chat.id}`} style={hueStyle(lead.name)} data-log-label="Weiterschreiben">
                 <span className="cl-pic">
-                  <Portrait who={who(lead)} className="pic" />
+                  <RecentFace who={who(lead)} className="pic" />
                 </span>
                 <span className="resume-text">
                   <span className="who">
@@ -72,9 +73,12 @@ export function Classic({ data, notes, engine, layout, onImport }: ViewProps) {
               <section className="classic-chars" aria-labelledby="chars-0">
                 <h2 className="sec" id="chars-0">
                   {t("system.hub.characters")}
-                  <a className="sec-link" href="#/chars">
-                    {characters.length > CHARACTERS ? t("system.hub.showAll", { n: characters.length }) : t("system.hub.manage")}
-                  </a>
+                  <span className="hx-sec-links">
+                    <GroupLink characters={characters} className="sec-link" />
+                    <a className="sec-link" href="#/chars">
+                      {characters.length > CHARACTERS ? t("system.hub.showAll", { n: characters.length }) : t("system.hub.manage")}
+                    </a>
+                  </span>
                 </h2>
                 {few ? (
                   <Figures list={byUse} onImport={onImport} />
@@ -89,7 +93,7 @@ export function Classic({ data, notes, engine, layout, onImport }: ViewProps) {
               </section>
             )}
           </div>
-          <SoonLine items={SOON} />
+          <HomeFoot />
         </div>
       </div>
     </div>
@@ -101,7 +105,7 @@ function ChatRows({ rows }: { rows: Recent[] }) {
     <div className="chat-list">
       {rows.map((r) => (
         <a className="row-card chat-row hub-row" key={r.chat.id} href={`#/chat/${r.chat.id}`} style={hueStyle(r.name)} data-log-label="Chat öffnen">
-          <Portrait who={who(r)} className="av" />
+          <RecentFace who={who(r)} className="av" />
           <span className="chat-open">
             <span className="l1">
               <b className="named">{r.name}</b>

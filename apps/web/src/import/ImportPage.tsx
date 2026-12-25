@@ -225,7 +225,7 @@ export function ImportPage({ library }: { library: Library | null }) {
   const pastedPictures = useRef(false);
 
   const begin = (picked: Picked[], personasOnly = false) => {
-    if (picked.length === 0) return;
+    if (picked.length === 0) return setNote(t("system.import.nothing"));
     pastedPictures.current = false;
     setNote(startImport(picked, { personasOnly }) ? "" : running ? t("system.import.busy") : t("system.import.nothing"));
   };
@@ -237,7 +237,7 @@ export function ImportPage({ library }: { library: Library | null }) {
   };
 
   const takeSillyTavern = (picked: Picked[]) => {
-    if (picked.length === 0) return;
+    if (picked.length === 0) return setNote(t("system.import.nothing"));
     if (!planImport(picked).sillyTavern) {
       setNote(t("system.import.notSt"));
       return;
@@ -251,6 +251,7 @@ export function ImportPage({ library }: { library: Library | null }) {
   useEffect(() => {
     if (!ended || seen.current === ended) return;
     seen.current = ended;
+    setNote((n) => (n === t("system.import.busy") ? "" : n));
     const head = document.getElementById("imp-result-title");
     head?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     head?.focus({ preventScroll: true });

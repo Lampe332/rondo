@@ -1,5 +1,5 @@
 //! The three things the app does on the network before it opens the PC's interface: ask whether
-//! Lorelamp answers at an address, trade a pairing code for a token, and look for PCs by UDP
+//! Lampion answers at an address, trade a pairing code for a token, and look for PCs by UDP
 //! broadcast.
 
 use std::collections::BTreeSet;
@@ -37,7 +37,7 @@ async fn name_stays_local(host: &Host<String>, port: u16) -> Result<(), Fail> {
     }
 }
 
-/// Does Lorelamp answer at this address, and does it take the token?
+/// Does Lampion answer at this address, and does it take the token?
 pub async fn check(link: &Link) -> Result<(), Fail> {
     name_stays_local(&link.host, link.port).await?;
     let res = client()?
@@ -48,12 +48,12 @@ pub async fn check(link: &Link) -> Result<(), Fail> {
         .map_err(|_| Fail::Unreachable)?;
     match res.status().as_u16() {
         200 => {
-            let body = res.text().await.map_err(|_| Fail::NotLorelamp)?;
+            let body = res.text().await.map_err(|_| Fail::NotLampion)?;
             let ok = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v.get("ok")?.as_bool()) == Some(true);
-            if ok { Ok(()) } else { Err(Fail::NotLorelamp) }
+            if ok { Ok(()) } else { Err(Fail::NotLampion) }
         }
         401 => Err(Fail::TokenRejected),
-        _ => Err(Fail::NotLorelamp),
+        _ => Err(Fail::NotLampion),
     }
 }
 
@@ -173,9 +173,9 @@ mod tests {
         let (port, _) = answer_once("401 Unauthorized", "missing or wrong token");
         assert_eq!(rt().block_on(check(&local(port))), Err(Fail::TokenRejected));
         let (port, _) = answer_once("200 OK", r#"{"hello":"world"}"#);
-        assert_eq!(rt().block_on(check(&local(port))), Err(Fail::NotLorelamp));
+        assert_eq!(rt().block_on(check(&local(port))), Err(Fail::NotLampion));
         let (port, _) = answer_once("404 Not Found", "");
-        assert_eq!(rt().block_on(check(&local(port))), Err(Fail::NotLorelamp));
+        assert_eq!(rt().block_on(check(&local(port))), Err(Fail::NotLampion));
     }
 
     #[test]

@@ -55,7 +55,7 @@ test("Untere Leiste: vier Bereiche, der aktuelle ist markiert", async ({ page, o
   await expect(bar(page)).toBeHidden();
 });
 
-test("Mehr: Blatt mit Personas, Modellen, Import, Suche und Verbindung", async ({ page, open }) => {
+test("Mehr: Blatt in der Reihenfolge der Seitenleiste, die Suche steht oben", async ({ page, open }) => {
   test.skip(!isPhone(page), "the sheet belongs to the phone's bottom bar");
   await setLayout("bisher");
   await open("/");
@@ -65,7 +65,7 @@ test("Mehr: Blatt mit Personas, Modellen, Import, Suche und Verbindung", async (
   await expect(sheet(page)).toBeVisible();
   await expect(more).toHaveAttribute("aria-expanded", "true");
   const rows = sheet(page).getByRole("navigation", { name: "Mehr" });
-  await expect(rows.locator("b")).toHaveText(["Personas", "Modelle", "Karten importieren", "Suchen", "Handy verbinden"]);
+  await expect(rows.locator("b")).toHaveText(["Gruppen", "Lorebooks", "Personas", "Modelle finden", "Handy verbinden", "Statistik", "Karten importieren"]);
   // The model's state leads the sheet and opens the tab "Modell".
   await expect(sheet(page).getByRole("status")).toContainText("Modell bereit");
   // The sheet stands on the bottom edge and keeps inside the screen.
@@ -108,10 +108,9 @@ test("Mehr: Blatt mit Personas, Modellen, Import, Suche und Verbindung", async (
   await expect(page).toHaveURL(/#\/settings\/model$/);
   await expect(sheet(page)).toHaveCount(0);
 
-  // "Suchen" hands over to the search window.
-  await more.click();
-  await rows.getByRole("button", { name: /Suchen/ }).click();
-  await expect(sheet(page)).toHaveCount(0);
+  // The search is not in the sheet: its button is in the bar at the top.
+  await bar(page).getByRole("link", { name: "Start" }).click();
+  await page.locator("header.top").getByRole("button", { name: /^Suchen/ }).click();
   await expect(page.getByRole("dialog", { name: "Suchen und Schnellaktionen" })).toBeVisible();
   await page.keyboard.press("Escape");
 });

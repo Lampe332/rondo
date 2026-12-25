@@ -12,6 +12,11 @@ use super::*;
 
 static N: AtomicU32 = AtomicU32::new(0);
 
+/// The database refuses every change, like on a full disk.
+pub(crate) fn refuse_writes(s: &Store, on: bool) {
+    s.conn.execute_batch(if on { "PRAGMA query_only = ON" } else { "PRAGMA query_only = OFF" }).unwrap();
+}
+
 pub fn temp_store() -> (Store, PathBuf) {
     let dir = std::env::temp_dir().join(format!(
         "rp-app-test-{}-{}",
@@ -20,6 +25,114 @@ pub fn temp_store() -> (Store, PathBuf) {
     ));
     let _ = std::fs::remove_dir_all(&dir);
     (Store::open(&dir).unwrap(), dir)
+}
+
+/// An empty variant that was active when the app went down takes none of the others with it.
+#[test]
+fn an_empty_active_variant_keeps_the_others() {
+    let (mut s, dir) = temp_store();
+    let id = s.add_character(&sample(r#"{"name":"Mara"}"#), None).unwrap().id;
+    let chat = s.create_chat(id, Some("Hi.")).unwrap();
+    let add = |swipes: Option<&str>| {
+        s.conn
+            .execute(
+                "INSERT INTO messages (chat_id, role, content, created_at, swipes, swipe_id) VALUES (?1, 'assistant', '', 1, ?2, 1)",
+                rusqlite::params![chat, swipes],
+            )
+            .unwrap();
+        s.conn.last_insert_rowid()
+    };
+    let (kept, all_empty, none) = (add(Some(r#"["Alt.",""]"#)), add(Some(r#"[""," "]"#)), add(None));
+    drop(s);
+    let s = Store::open(&dir).unwrap();
+    let there = |id: i64| s.conn.query_row("SELECT COUNT(*) FROM messages WHERE id = ?1", [id], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!((there(kept), there(all_empty), there(none)), (1, 0, 0));
+    drop(s);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A fork looks like the chat it comes from, with a picture of its own.
+#[test]
+fn a_fork_takes_look_and_backdrop_along() {
+    let (mut s, dir) = temp_store();
+    let id = s.add_character(&sample(r#"{"name":"Mara"}"#), None).unwrap().id;
+    let chat = s.create_chat(id, Some("Hi.")).unwrap();
+    let upto = s.conn.query_row("SELECT MAX(id) FROM messages", [], |r| r.get(0)).unwrap();
+    s.set_backdrop(BackdropOf::Chat(chat), Some(b"jpeg one")).unwrap();
+    let fork = s.fork_chat(chat, upto, "").unwrap();
+    let look = |s: &Store, c: i64| {
+        s.conn
+            .query_row("SELECT look, backdrop, bg_rev, bg_frame FROM chat_looks WHERE chat_id = ?1", [c], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, Option<String>>(3)?))
+            })
+            .unwrap()
+    };
+    assert_eq!(look(&s, fork), look(&s, chat));
+    let picture = |s: &Store, c: i64| std::fs::read(s.backdrop_file(BackdropOf::Chat(c)).unwrap().unwrap().0).unwrap();
+    assert_eq!(picture(&s, fork), b"jpeg one");
+    s.set_backdrop(BackdropOf::Chat(chat), Some(b"jpeg two")).unwrap();
+    assert_eq!(picture(&s, fork), b"jpeg one", "each chat has its own");
+    drop(s);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A fork of a group is the same chat up to there: its figures, the lorebook switches, the
+/// backdrop and all the memory.
+#[test]
+fn a_fork_of_a_group_takes_everything_along() {
+    let (mut s, dir) = temp_store();
+    let mara = s.add_character(&sample(r#"{"name":"Mara"}"#), None).unwrap().id;
+    let jon = s.add_character(&sample(r#"{"name":"Jon"}"#), None).unwrap().id;
+    let chat = s.create_group(&[mara, jon], "Runde", "order", &[]).unwrap();
+    s.set_group(chat, "manual", &[(jon, false), (mara, true)]).unwrap();
+    let upto = s.add_message(chat, "user", "eins").unwrap().id;
+    s.add_message(chat, "user", "zwei").unwrap();
+    let book = rp_core::lore::Book { name: "Küste".into(), ..Default::default() };
+    let book = s.save_lorebook(None, &book, false, &[jon]).unwrap();
+    s.set_chat_lore(chat, Some(false), &[(book, false)]).unwrap().unwrap();
+    s.set_backdrop(BackdropOf::Chat(chat), Some(b"jpeg")).unwrap();
+    s.save_summary(chat, "Bis hier.", upto).unwrap();
+    s.set_memory_auto(chat, false).unwrap();
+    s.set_memory_note(chat, "Es regnet.").unwrap();
+    s.add_fact(chat, "Jon mag Tee.").unwrap();
+
+    let fork = s.fork_chat(chat, upto, "Zweig").unwrap();
+    let kept = s.messages(fork).unwrap();
+    assert_eq!(kept.iter().map(|m| m.content.as_str()).collect::<Vec<_>>(), ["eins"]);
+    assert_eq!(s.group(fork).unwrap().unwrap(), s.group(chat).unwrap().unwrap());
+    let lore = |s: &Store, c: i64| serde_json::to_value(s.chat_lore(c).unwrap().unwrap()).unwrap();
+    assert_eq!(lore(&s, fork), lore(&s, chat));
+    assert_eq!(lore(&s, fork)["card"]["on"], false);
+    let picture = s.backdrop_file(BackdropOf::Chat(fork)).unwrap().unwrap().0;
+    assert_eq!(std::fs::read(picture).unwrap(), b"jpeg");
+    let memory = s.memory(fork).unwrap();
+    assert_eq!((memory.summary.as_str(), memory.note.as_str(), memory.auto), ("Bis hier.", "Es regnet.", false));
+    assert_eq!(memory.upto, Some(kept[0].id), "the summary covers the fork's own message");
+    assert_eq!(memory.facts.iter().map(|f| f.text.as_str()).collect::<Vec<_>>(), ["Jon mag Tee."]);
+    drop(s);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A COMMIT that fails leaves no open transaction and no files behind; the next import works.
+#[test]
+fn an_import_whose_commit_fails_is_rolled_back() {
+    let (mut s, dir) = temp_store();
+    s.conn
+        .execute_batch(
+            "CREATE TABLE late (persona INTEGER REFERENCES personas(id) DEFERRABLE INITIALLY DEFERRED);
+             CREATE TRIGGER late_check AFTER INSERT ON characters BEGIN INSERT INTO late VALUES (-1); END;",
+        )
+        .unwrap();
+    let card = || {
+        let raw = serde_json::json!({ "name": "Mara" });
+        NewItem::Card(NewCard { name: "Mara".into(), raw, png: Some(b"png".to_vec()), thumb: None, hash: "h1".into(), source_url: None })
+    };
+    assert!(s.import_items(&[card()]).is_err());
+    assert_eq!(std::fs::read_dir(dir.join("cards")).unwrap().count(), 0);
+    s.conn.execute_batch("DROP TRIGGER late_check").unwrap();
+    assert!(matches!(s.import_items(&[card()]).unwrap()[..], [Added::Character(_)]));
+    drop(s);
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 pub fn sample(json: &str) -> Imported {
@@ -96,7 +209,7 @@ fn chats_messages_and_recent() {
     assert_eq!(s.chat_character(999).unwrap(), None);
 
     let reply = s.add_message(chat_a, "assistant", "").unwrap();
-    let t = Timings { tok_s: 90.5, processed: 12, cached: 300, predicted: 40 };
+    let t = Timings { tok_s: 90.5, processed: 12, cached: 300, predicted: 40, model: None };
     s.finish_message(reply.id, "Done.", Some(&t)).unwrap();
     let msgs = s.messages(chat_a).unwrap();
     assert_eq!(msgs.len(), 2);
@@ -128,7 +241,7 @@ fn stats_leave_out_deleted_chats_and_characters_at_once() {
     let b = s.add_character(&sample(r#"{"name":"B"}"#), None).unwrap().id;
     let measured = |s: &mut Store, chat: i64, tok_s: f64| {
         let m = s.add_message(chat, "assistant", "").unwrap();
-        let t = Timings { tok_s, processed: 1, cached: 2, predicted: 3 };
+        let t = Timings { tok_s, processed: 1, cached: 2, predicted: 3, model: None };
         s.finish_message(m.id, "Reply.", Some(&t)).unwrap();
         t
     };
@@ -245,6 +358,7 @@ fn chat_overview_delete_and_undo() {
     let first = s.create_chat(a, Some("Hello there.")).unwrap();
     let second = s.create_chat(a, Some("Hello there.")).unwrap();
     s.add_message(first, "user", "Hi").unwrap();
+    s.conn.execute("UPDATE chats SET updated_at = 1", []).unwrap(); // the clock may tick in between
 
     // Newest first; within the same second the newer chat (higher id) leads.
     let list = s.chats_of(a).unwrap();
@@ -1024,7 +1138,7 @@ fn migration_adds_tagline() {
 
     let (mut fresh, dir) = temp_store();
     assert_eq!(fresh.migrated(), (0, schema_target()));
-    assert_eq!(schema_target(), LIBRARY_INDEX_ADDED + 1);
+    assert_eq!(schema_target(), LOREBOOKS_ADDED + 2);
     let c = fresh.add_character(&sample(r#"{"name":"Ilse","first_mes":"Moin."}"#), None).unwrap();
     assert_eq!(c.tagline, None);
     assert!(fresh.set_tagline(c.id, Some("Kurz")).unwrap());
@@ -1198,6 +1312,36 @@ fn index_names(s: &Store) -> Vec<String> {
 /// Migration 20 on a schema-19 database: the chats of a character and the recent chats are read
 /// by index, every card gets a key, and the library lists exactly what it listed before. Later
 /// migrations also run when the database is opened.
+/// Schema version with lorebooks (the empty step lies between it and the library index).
+const LOREBOOKS_ADDED: usize = LIBRARY_INDEX_ADDED + 2;
+
+/// Old chats keep using their card's book, and the cleanup only drops deleted lorebooks.
+#[test]
+fn migration_adds_lorebooks() {
+    let mut chat = 0;
+    let dir = old_db(LOREBOOKS_ADDED - 1, |s| {
+        let id = old_character(s, "Mara");
+        chat = old_chat(s, id, &["Hi.", "Hallo"]);
+    });
+    let mut s = Store::open(&dir).unwrap();
+    assert_eq!(s.migrated(), (LOREBOOKS_ADDED - 1, schema_target()));
+    assert_eq!(s.messages(chat).unwrap().len(), 2);
+    let lore = serde_json::to_value(s.chat_lore(chat).unwrap()).unwrap();
+    assert_eq!(lore, serde_json::json!({ "card": { "entries": 0, "on": true }, "books": [] }));
+
+    let book = rp_core::lore::Book { name: "Küste".into(), ..Default::default() };
+    let kept = s.save_lorebook(None, &book, true, &[]).unwrap();
+    let gone = s.save_lorebook(None, &book, true, &[]).unwrap();
+    s.set_lorebook_deleted(gone, true).unwrap();
+    drop(s);
+    let mut s = Store::open(&dir).unwrap();
+    s.cleanup().unwrap();
+    assert!(s.lorebook(kept).unwrap().is_some());
+    assert!(!s.set_lorebook_deleted(gone, false).unwrap(), "the deleted one is gone for good");
+    drop(s);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn migration_indexes_the_chats_and_keys_the_cards() {
     let (mut mara, mut ilse) = (0, 0);
@@ -1320,4 +1464,65 @@ fn the_reader_sees_what_the_store_wrote() {
     let old = old_db(LIBRARY_INDEX_ADDED - 1, |_| {});
     assert!(Store::reader(&old).is_err());
     std::fs::remove_dir_all(old).unwrap();
+}
+
+/// A database from before the groups: every chat stays a chat with one figure, and can sit next
+/// to a new group.
+#[test]
+fn old_chats_stay_single_after_the_group_migration() {
+    let mut ids = (0, 0, 0);
+    let dir = old_db(21, |s| {
+        let (mara, jon) = (old_character(s, "Mara"), old_character(s, "Jon"));
+        ids = (mara, jon, old_chat(s, mara, &["Hi.", "Hallo.", "Setz dich."]));
+    });
+    let (mara, jon, chat) = ids;
+    let mut s = Store::open(&dir).unwrap();
+    assert!(s.group(chat).unwrap().is_none());
+    assert!(s.groups().unwrap().is_empty());
+    assert!(s.messages(chat).unwrap().iter().all(|m| m.character_id.is_none()));
+    assert_eq!(s.messages(chat).unwrap().len(), 3);
+    let group = s.create_group(&[mara, jon], "Runde", "auto", &["Hi.".into(), "Na?".into()]).unwrap();
+    // The group is newer, but "open Mara's chat" means her own one.
+    assert_eq!(s.latest_chat(mara).unwrap(), Some(chat));
+    let list = s.groups().unwrap();
+    assert_eq!((list.len(), list[0].chat_id, list[0].messages, list[0].last_character_id), (1, group, 1, Some(mara)));
+    assert_eq!(list[0].last, "Hi.");
+    let greeting = &s.messages(group).unwrap()[0];
+    assert_eq!(s.message_swipes(greeting.id).unwrap().unwrap().0, ["Hi.", "Na?"]);
+    drop(s);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Deleting the main figure hands the group to the next one, the undo brings it back; once it is
+/// gone for good its messages still carry its name.
+#[test]
+fn a_group_outlives_its_figures() {
+    let (mut s, dir) = temp_store();
+    let mut add = |name: &str| s.add_character(&sample(&serde_json::json!({ "name": name, "first_mes": "Hi." }).to_string()), None).unwrap().id;
+    let (mara, jon, ida) = (add("Mara"), add("Jon"), add("Ida"));
+    let chat = s.create_group(&[mara, jon, ida], "", "order", &["Hi.".into()]).unwrap();
+    let reply = s.add_reply(chat, Some(jon)).unwrap();
+    s.finish_message(reply.id, "Servus.", None).unwrap();
+    let members = |s: &Store| s.group(chat).unwrap().unwrap().members.iter().map(|m| m.character_id).collect::<Vec<_>>();
+
+    assert!(s.set_deleted(mara, true).unwrap());
+    assert_eq!(s.chat_character(chat).unwrap(), Some(jon));
+    assert_eq!(members(&s), [jon, ida]);
+    assert!(s.set_deleted(mara, false).unwrap());
+    assert_eq!(members(&s), [mara, jon, ida]);
+
+    // Gone for good at the next start.
+    s.set_deleted(mara, true).unwrap();
+    s.set_deleted(jon, true).unwrap();
+    drop(s);
+    let s = Store::open(&dir).unwrap();
+    assert_eq!(members(&s), [ida]);
+    let group = s.group(chat).unwrap().unwrap();
+    let messages = s.messages(chat).unwrap();
+    let names: Vec<_> = messages.iter().map(|m| group.name_of(m.character_id.unwrap())).collect();
+    assert_eq!(names, [Some("Mara"), Some("Jon")]);
+    let lines = s.export_lines(chat).unwrap();
+    assert_eq!(lines.len(), 2);
+    drop(s);
+    let _ = std::fs::remove_dir_all(dir);
 }

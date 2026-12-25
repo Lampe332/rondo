@@ -6,6 +6,7 @@ import { lang, LANGS, t } from "./i18n";
 import { snippet, when, type Library } from "./api";
 import { general } from "./general/store";
 import { CHAT_FIND_EVENT } from "./jump";
+import { openMemory } from "./memory/open";
 import { LIBRARY_LAYOUTS, requestLibraryLayout } from "./library/layout";
 import { CHAT_PERSONA_EVENT } from "./persona/common";
 import { notifyPrefs } from "./notify";
@@ -14,6 +15,7 @@ import { openSetting } from "./spot";
 import { HOME_LAYOUTS, THEMES, type HomeLayoutId, type ThemeId } from "./theme";
 import { restartTour } from "./tutorial/store";
 import type { IconName, Portrait } from "./ui";
+import { showVoicePanel } from "./voice/store";
 
 export type Command = {
   id: string;
@@ -166,16 +168,9 @@ export function buildCommands({ library, theme, layout, openImport, newChat, set
       fills: t("cmd.personaNamed", { name: "" }),
     });
   }
-  out.push({
-    id: "personas",
-    group: "Aktionen",
-    label: t("shell.persona.manage"),
-    hint: t("cmd.personas.hint"),
-    icon: "persona",
-    keywords: `${personaWords} ${t("cmd.personas.keys")}`,
-    kind: "personas-verwalten",
-    run: go("#/personas"),
-  });
+  if (chars.length > 1) {
+    out.push({ id: "group-new", group: "Aktionen", label: t("group.new"), icon: "group", keywords: t("group.cmd.keys"), kind: "gruppe-neu", run: go("#/groups/new") });
+  }
   out.push({
     id: "persona-new",
     group: "Aktionen",
@@ -185,6 +180,8 @@ export function buildCommands({ library, theme, layout, openImport, newChat, set
     kind: "persona-neu",
     run: go("#/personas/new"),
   });
+  out.push({ id: "lore-new", group: "Aktionen", label: t("lore.new"), hint: t("lore.cmd.new.hint"), icon: "plus", keywords: t("lore.cmd.keys"), kind: "lorebook-neu", run: go("#/lore/new") });
+  out.push({ id: "lore-import", group: "Aktionen", label: t("lore.cmd.import"), hint: t("lore.import.title"), icon: "upload", keywords: t("lore.cmd.keys"), kind: "lorebook-import", run: () => openSetting("#/lore", "lore-import") });
 
   // Export lives in a character's chat overview: the one on screen, else the last one written with.
   const exportFrom =
@@ -290,6 +287,28 @@ export function buildCommands({ library, theme, layout, openImport, newChat, set
       boost: 0.1,
       kind: "chat-suchen",
       run: () => window.dispatchEvent(new Event(CHAT_FIND_EVENT)),
+    });
+    out.push({
+      id: "chat-memory",
+      group: "Aktionen",
+      label: t("memory.title"),
+      hint: t("memory.command.hint"),
+      icon: "memory",
+      keywords: t("memory.command.words"),
+      boost: 0.1,
+      kind: "chat-gedaechtnis",
+      run: () => openMemory(chatId),
+    });
+    out.push({
+      id: "chat-voice",
+      group: "Aktionen",
+      label: t("voice.cmd"),
+      hint: t("voice.cmd.hint"),
+      icon: "speaker",
+      keywords: t("voice.cmd.keys"),
+      boost: 0.1,
+      kind: "chat-stimme",
+      run: () => showVoicePanel(true),
     });
   }
   if (chars.length > 0) {
@@ -514,6 +533,7 @@ export function buildCommands({ library, theme, layout, openImport, newChat, set
   // How every chat reads (tab "Chat").
   const chatPlace = (spot: string) => () => openSetting("#/settings/chat", spot);
   const chatSettings: [string, string, string, string, string][] = [
+    ["voice", t("voice.cmd.all"), t("voice.cmd.all.hint"), "chat-voice", t("voice.cmd.keys")],
     ["font", t("cmd.chat.font"), t("cmd.chat.font.hint"), "chat-font", t("cmd.chat.font.keys")],
     ["size", t("cmd.chat.size"), t("cmd.chat.size.hint"), "chat-size", t("cmd.chat.size.keys")],
     ["line", t("cmd.chat.line"), t("cmd.chat.line.hint"), "chat-line", t("cmd.chat.line.keys")],
@@ -590,7 +610,6 @@ export function buildCommands({ library, theme, layout, openImport, newChat, set
   // Finding and downloading models: the tab "Vorschläge".
   const findPlace = (spot: string) => () => openSetting("#/settings/suggestions", spot);
   const findSettings: [string, string, string, string, string][] = [
-    ["suggestions", t("shell.nav.modelsFind"), t("cmd.find.suggestions.hint"), "suggestions", `${modelWords} ${t("cmd.find.suggestions.keys")}`],
     ["best-model", t("cmd.find.best-model"), t("cmd.find.best-model.hint"), "best-models", `${modelWords} ${t("cmd.find.best-model.keys")}`],
     ["best-uncensored", t("cmd.find.best-uncensored"), t("cmd.find.best-uncensored.hint"), "best-uncensored", `${modelWords} ${t("cmd.find.best-uncensored.keys")}`],
     ["model-filter", t("cmd.find.model-filter"), t("cmd.find.model-filter.hint"), "model-filter", `${modelWords} ${t("cmd.find.model-filter.keys")}`],
@@ -600,7 +619,7 @@ export function buildCommands({ library, theme, layout, openImport, newChat, set
     ["model-purpose", t("cmd.find.model-purpose"), t("cmd.find.model-purpose.hint"), "model-purpose", `${modelWords} ${t("cmd.find.model-purpose.keys")}`],
   ];
   for (const [key, label, hint, spot, keywords] of findSettings) {
-    out.push({ id: `set-${key}`, group: "Einstellungen", label, hint, where: t("shell.settings.tab.suggestions"), icon: key === "suggestions" ? "model" : "download", keywords, boost: 0.05, kind: "einstellung", run: findPlace(spot) });
+    out.push({ id: `set-${key}`, group: "Einstellungen", label, hint, where: t("shell.settings.tab.suggestions"), icon: "download", keywords, boost: 0.05, kind: "einstellung", run: findPlace(spot) });
   }
   out.push({
     id: "set-logs",
@@ -712,20 +731,8 @@ export function buildCommands({ library, theme, layout, openImport, newChat, set
     run: () => openSetting("#/settings/backups", "backup-pick"),
   });
 
-  // Phones in the Wi-Fi: on the PC the switch and the QR code; on a phone the connection.
+  // Phones in the Wi-Fi: cutting them off is the PC's to do.
   if (!onOtherDevice) {
-    out.push({
-      id: "set-phone",
-      group: "Einstellungen",
-      label: t("shell.nav.phone"),
-      hint: t("cmd.set-phone.hint"),
-      where: t("shell.settings.tab.phone"),
-      icon: "qr",
-      keywords: t("cmd.set-phone.keys"),
-      boost: 0.05,
-      kind: "einstellung",
-      run: () => openSetting("#/settings/phone", "phone"),
-    });
     out.push({
       id: "set-phone-cut",
       group: "Einstellungen",
@@ -737,19 +744,6 @@ export function buildCommands({ library, theme, layout, openImport, newChat, set
       boost: 0.03,
       kind: "einstellung",
       run: () => openSetting("#/settings/phone", "phone-cut"),
-    });
-  } else {
-    out.push({
-      id: "set-other-pc",
-      group: "Einstellungen",
-      label: inApp ? t("shell.nav.otherPc") : t("shell.nav.connection"),
-      hint: inApp ? t("cmd.set-other-pc.hintApp") : t("cmd.set-other-pc.hintWeb"),
-      where: t("shell.settings.tab.connection"),
-      icon: "qr",
-      keywords: t("cmd.set-other-pc.keys"),
-      boost: 0.04,
-      kind: "einstellung",
-      run: inApp ? () => location.assign(RESCAN_URL) : () => openSetting("#/settings/phone", "phone"),
     });
   }
 
@@ -771,8 +765,53 @@ export function buildCommands({ library, theme, layout, openImport, newChat, set
     out.push({ id: `new-${c.id}`, group: "Figuren", label: t("cmd.newWith", { name: c.name }), icon: "plus", kind: "neuer-chat", run: () => newChat(c.id) });
   }
 
+  // The places of the menu, in its order and with its names.
   out.push({ id: "p-start", group: "Seiten", label: t("shell.nav.start"), icon: "home", keywords: t("cmd.p-start.keys"), kind: "seite", run: go("#/") });
   out.push({ id: "p-chars", group: "Seiten", label: t("shell.nav.chars"), icon: "users", keywords: t("cmd.p-chars.keys"), kind: "seite", run: go("#/chars") });
+  out.push({ id: "p-groups", group: "Seiten", label: t("group.nav"), icon: "group", keywords: `${t("group.title")} ${t("group.cmd.keys")}`, kind: "seite", run: go("#/groups") });
+  out.push({ id: "lore", group: "Seiten", label: t("lore.nav"), hint: t("lore.cmd.open.hint"), icon: "book", keywords: t("lore.cmd.keys"), kind: "lorebooks", run: go("#/lore") });
+  out.push({ id: "personas", group: "Seiten", label: t("shell.nav.personas"), hint: t("cmd.personas.hint"), icon: "persona", keywords: `${t("shell.persona.manage")} ${personaWords} ${t("cmd.personas.keys")}`, kind: "personas-verwalten", run: go("#/personas") });
+  out.push({
+    id: "set-suggestions",
+    group: "Seiten",
+    label: t("shell.nav.modelsFind"),
+    hint: t("cmd.find.suggestions.hint"),
+    where: t("shell.settings.tab.suggestions"),
+    icon: "model",
+    keywords: `${modelWords} ${t("cmd.find.suggestions.keys")}`,
+    boost: 0.05,
+    kind: "einstellung",
+    run: findPlace("suggestions"),
+  });
+  // On the PC the switch and the QR code; on a phone the connection, in the app straight to another PC.
+  out.push(
+    onOtherDevice
+      ? {
+          id: "set-other-pc",
+          group: "Seiten",
+          label: inApp ? t("shell.nav.otherPc") : t("shell.nav.connection"),
+          hint: inApp ? t("cmd.set-other-pc.hintApp") : t("cmd.set-other-pc.hintWeb"),
+          where: t("shell.settings.tab.connection"),
+          icon: "qr",
+          keywords: t("cmd.set-other-pc.keys"),
+          boost: 0.04,
+          kind: "einstellung",
+          run: inApp ? () => location.assign(RESCAN_URL) : () => openSetting("#/settings/phone", "phone"),
+        }
+      : {
+          id: "set-phone",
+          group: "Seiten",
+          label: t("shell.nav.phone"),
+          hint: t("cmd.set-phone.hint"),
+          where: t("shell.settings.tab.phone"),
+          icon: "qr",
+          keywords: t("cmd.set-phone.keys"),
+          boost: 0.05,
+          kind: "einstellung",
+          run: () => openSetting("#/settings/phone", "phone"),
+        },
+  );
+  out.push({ id: "stats", group: "Seiten", label: t("stats.title"), hint: t("stats.cmd.hint"), icon: "chart", keywords: `${t("stats.cmd")} ${t("stats.cmd.keys")}`, kind: "statistik", run: go("#/stats") });
   out.push({ id: "p-settings", group: "Seiten", label: t("shell.nav.settings"), icon: "gear", keywords: t("cmd.p-settings.keys"), kind: "seite", run: go("#/settings") });
 
   for (const th of THEMES) {

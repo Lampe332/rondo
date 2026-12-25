@@ -2,8 +2,8 @@
 // app-wide and per chat, and the backdrop picture. Types, the server calls, and what the page gets
 // from them (CSS variables and data attributes on the chat's root).
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { api, apiUrl, postJson, token } from "../api";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
+import { api, apiUrl, errorText, postJson, token } from "../api";
 import { dateFormat, texts } from "../i18n";
 
 export type FontId = "sitka" | "georgia" | "palatino" | "cambria" | "sans" | "verdana" | "mono";
@@ -307,7 +307,11 @@ export const getLook = () => api<{ look: Look }>("/chat-look").then((r) => r.loo
 export const putLook = (look: Look) => postJson("/chat-look", tidy(look), "PUT");
 export const getChatLook = (chatId: number) => api<ChatLook>(`/chats/${chatId}/look`);
 export const putChatLook = (chatId: number, body: { look?: Look; backdrop?: BackdropMode }) =>
-  postJson(`/chats/${chatId}/look`, body.look ? { ...body, look: tidy(body.look) } : body, "PUT");
+  postJson(`/chats/${chatId}/look`, body.look ? { ...body, look: tidy(body.look) } : body, "PUT").then((r) => {
+    // The whole set is stored now, so an older change that did not get through is over.
+    if (body.look) setFailure(lookKey(chatId), null);
+    return r;
+  });
 export const putChatBackdrop = (chatId: number, file: Blob) => api(`/chats/${chatId}/backdrop`, { method: "PUT", body: file });
 export const deleteChatBackdrop = (chatId: number) => api(`/chats/${chatId}/backdrop`, { method: "DELETE" });
 export const putChatBackdropFrame = (chatId: number, frame: Frame) => postJson(`/chats/${chatId}/backdrop/frame`, frame, "PUT");
@@ -319,26 +323,77 @@ export const putCharacterBackdropFrame = (characterId: number, frame: Frame) => 
 export const LOOK_EVENT = "rp-look";
 export const tellLookChanged = () => window.dispatchEvent(new Event(LOOK_EVENT));
 
+/** A look that did not reach the server, and the way to send it again. */
+type SaveFailure = { error: string; retry: () => void };
+let failures: ReadonlyMap<string, SaveFailure> = new Map();
+const failureListeners = new Set<() => void>();
+function setFailure(key: string, failure: SaveFailure | null) {
+  if (!failure && !failures.has(key)) return;
+  const next = new Map(failures);
+  if (failure) next.set(key, failure);
+  else next.delete(key);
+  failures = next;
+  failureListeners.forEach((tell) => tell());
+}
+const onFailures = (tell: () => void) => {
+  failureListeners.add(tell);
+  return () => void failureListeners.delete(tell);
+};
+/** The places a look is saved to: the app, a chat's reading settings, a chat's backdrop frame. */
+export const APP_LOOK = "app";
+const lookKey = (chatId: number) => `${chatId}:look`;
+const frameKey = (chatId: number) => `${chatId}:frame`;
+export const chatLookKeys = (chatId: number) => [lookKey(chatId), frameKey(chatId)];
+/** What of these places is not saved, if anything. */
+export function useSaveFailure(keys: string[]): SaveFailure | undefined {
+  const all = useSyncExternalStore(onFailures, () => failures);
+  return keys.map((k) => all.get(k)).find(Boolean);
+}
+
 /** Runs `save` a moment after the last call, so dragging a slider sends one request, not sixty.
- *  `busy()` is true from the first call until the last save has answered. */
-function useLater() {
-  const timer = useRef<number | undefined>(undefined);
-  const open = useRef(0);
-  const later = useCallback((save: () => Promise<unknown>, done: () => void) => {
-    if (timer.current === undefined) open.current += 1;
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      timer.current = undefined;
+ *  `busy(key)` is true from the first call until the last save for that place has answered; `flush`
+ *  sends what still waits. `done` runs after a save that worked; one that failed is kept as a
+ *  `SaveFailure`, and what is on screen stays as the user set it. */
+function makeSaver() {
+  let waiting: { key: string; timer: number; run: () => void } | null = null;
+  const open = new Map<string, number>();
+  const newest = new Map<string, number>();
+  const flush = () => {
+    if (!waiting) return;
+    window.clearTimeout(waiting.timer);
+    waiting.run();
+  };
+  const later = (key: string, save: () => Promise<unknown>, done: () => void) => {
+    if (waiting && waiting.key !== key) flush();
+    if (waiting) window.clearTimeout(waiting.timer);
+    else open.set(key, (open.get(key) ?? 0) + 1);
+    const n = (newest.get(key) ?? 0) + 1;
+    newest.set(key, n);
+    setFailure(key, null);
+    const run = () => {
+      waiting = null;
       void save()
-        .catch(() => {})
-        .finally(() => {
-          open.current -= 1;
-          done();
+        .then(
+          () => null,
+          (e: unknown) => ({ error: errorText(e), retry: () => later(key, save, done) }),
+        )
+        .then((failure) => {
+          open.set(key, (open.get(key) ?? 1) - 1);
+          if (newest.get(key) !== n) return; // a newer change is on its way
+          setFailure(key, failure);
+          if (!failure) done();
         });
-    }, 220);
-  }, []);
-  const busy = useCallback(() => open.current > 0, []);
-  return { later, busy };
+    };
+    waiting = { key, run, timer: window.setTimeout(run, 220) };
+  };
+  const busy = (key: string) => (open.get(key) ?? 0) > 0;
+  return { later, busy, flush };
+}
+
+function useLater() {
+  const [saver] = useState(makeSaver);
+  useEffect(() => () => saver.flush(), [saver]);
+  return saver;
 }
 
 /** The app-wide reading settings (the settings tab). `look` is null until they arrived. */
@@ -346,10 +401,17 @@ export function useGlobalLook() {
   const [look, setLook] = useState<Look | null>(null);
   const [failed, setFailed] = useState(false);
   const { later, busy } = useLater();
+  const arrived = useRef(false);
   const load = useCallback(() => {
-    if (busy()) return; // our own change is still on its way
+    // Our own change is still on its way, or on screen and not saved.
+    if (busy(APP_LOOK) || (arrived.current && failures.has(APP_LOOK))) return;
     getLook().then(
-      (l) => !busy() && (setLook(l), setFailed(false)),
+      (l) => {
+        if (busy(APP_LOOK)) return;
+        arrived.current = true;
+        setLook(l);
+        setFailed(false);
+      },
       () => setFailed(true),
     );
   }, [busy]);
@@ -361,7 +423,7 @@ export function useGlobalLook() {
   const change = (next: Look) => {
     const tidied = tidy(next);
     setLook(tidied);
-    later(() => putLook(tidied), load);
+    later(APP_LOOK, () => putLook(tidied), load);
   };
   return { look, failed, change };
 }
@@ -370,21 +432,45 @@ export function useGlobalLook() {
  *  defaults); every change is drawn at once and saved a moment later. */
 export function useChatLook(chatId: number | undefined) {
   const [state, setState] = useState<{ chatId: number; view: ChatLook } | null>(null);
-  const { later: laterLook, busy: busyLook } = useLater();
-  const { later: laterFrame, busy: busyFrame } = useLater();
-  const busy = useCallback(() => busyLook() || busyFrame(), [busyLook, busyFrame]);
-  const load = useCallback(() => {
-    if (chatId === undefined || busy()) return;
-    getChatLook(chatId).then(
-      (view) => !busy() && setState({ chatId, view }),
-      () => {},
-    );
-  }, [chatId, busy]);
+  const { later: laterLook, busy: busyLook, flush: flushLook } = useLater();
+  const { later: laterFrame, busy: busyFrame, flush: flushFrame } = useLater();
+  // The chat on screen, and whether its look has arrived: a late answer for another chat is dropped.
+  const here = useRef<{ chatId: number; arrived: boolean } | null>(null);
+  const read = useCallback(
+    (evenUnsaved: boolean) => {
+      if (chatId === undefined || here.current?.chatId !== chatId) return;
+      const busy = () => busyLook(lookKey(chatId)) || busyFrame(frameKey(chatId));
+      if (busy()) return;
+      if (!evenUnsaved && here.current.arrived && chatLookKeys(chatId).some((k) => failures.has(k))) return;
+      getChatLook(chatId).then(
+        (view) => {
+          if (here.current?.chatId !== chatId || busy()) return;
+          here.current.arrived = true;
+          setState({ chatId, view });
+        },
+        () => {},
+      );
+    },
+    [chatId, busyLook, busyFrame],
+  );
+  const load = useCallback(() => read(false), [read]);
+  /** After another change to the look (a picture, a preset): shows what the server has now. */
+  const reload = useCallback(() => {
+    if (chatId !== undefined) setFailure(frameKey(chatId), null);
+    read(true);
+  }, [chatId, read]);
   useEffect(() => {
+    here.current = chatId === undefined ? null : { chatId, arrived: false };
     load();
     window.addEventListener(LOOK_EVENT, load);
-    return () => window.removeEventListener(LOOK_EVENT, load);
-  }, [load]);
+    return () => {
+      window.removeEventListener(LOOK_EVENT, load);
+      // A slider moved just before leaving still belongs to the chat it was moved in.
+      flushLook();
+      flushFrame();
+      here.current = null;
+    };
+  }, [chatId, load, flushLook, flushFrame]);
   const view = state && state.chatId === chatId ? state.view : null;
 
   /** What this chat changes of the reading settings (the whole set). */
@@ -392,7 +478,7 @@ export function useChatLook(chatId: number | undefined) {
     if (!view || chatId === undefined) return;
     const tidied = tidy(look);
     setState({ chatId, view: { ...view, look: tidied } });
-    laterLook(() => putChatLook(chatId, { look: tidied }), load);
+    laterLook(lookKey(chatId), () => putChatLook(chatId, { look: tidied }), load);
   };
   /** Moves, dims or softens the backdrop on show (the chat's own or the character's default). */
   const setFrame = (frame: Frame) => {
@@ -400,13 +486,13 @@ export function useChatLook(chatId: number | undefined) {
     const { mode, own, character } = view.backdrop;
     if (mode === "own" && own) {
       setState({ chatId, view: { ...view, backdrop: { ...view.backdrop, own: { ...own, ...frame } } } });
-      laterFrame(() => putChatBackdropFrame(chatId, frame), load);
+      laterFrame(frameKey(chatId), () => putChatBackdropFrame(chatId, frame), load);
     } else if (mode === "character" && character) {
       setState({ chatId, view: { ...view, backdrop: { ...view.backdrop, character: { ...character, ...frame } } } });
-      laterFrame(() => putCharacterBackdropFrame(view.character_id, frame), load);
+      laterFrame(frameKey(chatId), () => putCharacterBackdropFrame(view.character_id, frame), load);
     }
   };
-  return { view, setLook, setFrame, reload: load };
+  return { view, setLook, setFrame, reload };
 }
 
 /** The reader asked the system for less motion. */

@@ -10,8 +10,11 @@ mod chats;
 mod engines;
 mod fetch;
 mod general;
+mod groups;
 mod import;
 mod looks;
+mod lorebooks;
+mod memory;
 mod messages;
 mod models;
 mod personas;
@@ -20,6 +23,8 @@ mod search;
 mod settings;
 mod stats;
 mod tags;
+mod usage;
+mod trash;
 mod variants;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -32,9 +37,12 @@ use rusqlite::{Connection, OpenFlags, TransactionBehavior};
 pub use characters::{Character, TAGLINE_MAX};
 pub use chats::{ImportedChat, ImportedMsg};
 pub use engines::{EngineDelete, NewEngine};
+pub use groups::Group;
 pub use looks::{BackdropOf, Frame, Look, BACKDROP_MODES};
 pub use import::{content_hash, Added, ExportCard, NewCard, NewItem, NewPersona};
-pub use messages::Timings;
+pub use lorebooks::{Lorebook, LOREBOOKS_MAX};
+pub use memory::{FACTS_MAX, FACT_MAX, NOTE_MAX};
+pub use messages::{Msg, Timings};
 pub use models::{Profile, ProfileDelete, ProfileEdit, PROFILE_NAME_MAX};
 pub use personas::{Bind, Persona, PersonaDelete, PersonaEdit, UserCheck};
 #[cfg(test)]
@@ -227,7 +235,85 @@ END;
 ",
 // Migration 21: emptied on purpose. It removed two unused card columns that migration 2 no
 // longer creates. It stays as an empty step so the number of migrations does not change.
-""];
+"",
+// Migration 22 (package lore): standalone lorebooks, the characters they belong to, what a chat
+// switches on or off, and whether a chat uses its card's own book.
+"
+CREATE TABLE lorebooks (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  is_global INTEGER NOT NULL DEFAULT 0,
+  scan_depth INTEGER NOT NULL,
+  budget INTEGER NOT NULL,
+  recursive INTEGER NOT NULL DEFAULT 0,
+  entries TEXT NOT NULL,
+  entry_count INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+CREATE TABLE lorebook_characters (
+  lorebook_id INTEGER NOT NULL REFERENCES lorebooks(id) ON DELETE CASCADE,
+  character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  PRIMARY KEY (lorebook_id, character_id)
+) WITHOUT ROWID;
+CREATE INDEX lorebook_characters_by_character ON lorebook_characters(character_id);
+CREATE TABLE chat_lorebooks (
+  chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  lorebook_id INTEGER NOT NULL REFERENCES lorebooks(id) ON DELETE CASCADE,
+  is_on INTEGER NOT NULL,
+  PRIMARY KEY (chat_id, lorebook_id)
+) WITHOUT ROWID;
+CREATE INDEX chat_lorebooks_by_book ON chat_lorebooks(lorebook_id);
+ALTER TABLE chats ADD COLUMN lore_card INTEGER NOT NULL DEFAULT 1;
+",
+// Migration 23 (package mem): what a chat remembers. The summary covers the messages up to
+// `upto`; `dropped` and `dropped_upto` say what the last prompt left out (store/memory.rs).
+"CREATE TABLE chat_memory (
+    chat_id INTEGER PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
+    summary TEXT NOT NULL DEFAULT '',
+    upto INTEGER,
+    auto INTEGER NOT NULL DEFAULT 1,
+    edited INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    dropped INTEGER NOT NULL DEFAULT 0,
+    dropped_upto INTEGER,
+    updated_at INTEGER
+);
+CREATE TABLE chat_facts (
+    id INTEGER PRIMARY KEY,
+    chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX chat_facts_chat ON chat_facts (chat_id);
+",
+    // Migration 24 (package group): group chats. `chats.group_mode` NULL = a chat with one figure.
+    // `messages.character_id` = who wrote a reply of a group. `chat_members.character_id` has no
+    // foreign key on purpose: a member that is gone keeps its name for its messages (`name`,
+    // `removed`; see `Store::keep_names_of_deleted`). The chat itself hangs on its first member, so
+    // deleting that one hands the group to the next one, and bringing it back returns it.
+    "ALTER TABLE chats ADD COLUMN group_mode TEXT;
+     ALTER TABLE messages ADD COLUMN character_id INTEGER;
+     CREATE TABLE chat_members (
+         chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+         character_id INTEGER NOT NULL,
+         position INTEGER NOT NULL,
+         muted INTEGER NOT NULL DEFAULT 0,
+         name TEXT NOT NULL DEFAULT '',
+         removed INTEGER NOT NULL DEFAULT 0,
+         PRIMARY KEY (chat_id, character_id)
+     ) WITHOUT ROWID;
+     CREATE INDEX chat_members_character ON chat_members(character_id);
+     CREATE TRIGGER group_main_member AFTER UPDATE OF deleted_at ON characters BEGIN
+         UPDATE chats SET character_id = COALESCE(
+             (SELECT g.character_id FROM chat_members g JOIN characters c ON c.id = g.character_id
+              WHERE g.chat_id = chats.id AND g.removed = 0 AND c.deleted_at IS NULL
+              ORDER BY g.position, g.character_id LIMIT 1), character_id)
+         WHERE id IN (SELECT chat_id FROM chat_members WHERE character_id = NEW.id AND removed = 0);
+     END;",
+];
 
 /// The migration (1-based) that indexed the chats of a character and by time, and gave every card
 /// text a random `card_key` that changes with each write of `raw_json` (key of the library's cache
@@ -378,23 +464,30 @@ impl Store {
         self.migrated
     }
 
-    /// Leftovers of the last session: deleted cards, chats and rewound messages (their undo is
+    /// Leftovers of the last session: deleted cards, chats, lorebooks and rewound messages (their undo is
     /// gone) and replies cut off by a crash.
     fn cleanup(&mut self) -> Res<()> {
-        let gone: Vec<i64> = self
+        let gone: Vec<(i64, i64)> = self
             .conn
-            .prepare("SELECT id FROM characters WHERE deleted_at IS NOT NULL")?
-            .query_map([], |r| r.get(0))?
+            .prepare("SELECT id, created_at FROM characters WHERE deleted_at IS NOT NULL")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_, _>>()?;
-        for id in gone {
-            let _ = std::fs::remove_file(self.png_path(id));
-            let _ = std::fs::remove_file(self.avatar_path(id));
-            let _ = std::fs::remove_file(self.thumb_path(id));
+        for who in gone {
+            self.trash_pictures(who);
         }
+        self.prune_trash();
+        self.keep_names_of_deleted()?;
         self.conn.execute("DELETE FROM characters WHERE deleted_at IS NOT NULL", [])?;
         self.conn.execute("DELETE FROM chats WHERE deleted_at IS NOT NULL", [])?;
+        self.conn.execute("DELETE FROM lorebooks WHERE deleted_at IS NOT NULL", [])?;
         self.drop_unused_tags()?;
-        self.conn.execute("DELETE FROM messages WHERE deleted_at IS NOT NULL OR (role = 'assistant' AND content = '')", [])?;
+        // An empty reply goes only when none of its variants has text.
+        self.conn.execute(
+            "DELETE FROM messages WHERE deleted_at IS NOT NULL OR (role = 'assistant' AND content = '' AND NOT EXISTS (
+                 SELECT 1 FROM json_each(CASE WHEN json_valid(swipes) THEN swipes ELSE '[]' END) WHERE trim(value) != ''))",
+            [],
+        )?;
+        memory::forget_gone(&self.conn)?;
         self.fill_content_hashes()?;
         self.sweep_backdrops()?;
         Ok(())

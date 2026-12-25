@@ -11,9 +11,9 @@ crafted character card or link, a chat text), and how to reproduce it. I'll answ
 you in the advisory unless you'd rather not be named. This is a one-person project, so a fix can take
 a few days.
 
-## How Lorelamp is exposed
+## How Lampion is exposed
 
-Lorelamp runs an HTTP and WebSocket server on your PC. The desktop window, phone browsers and the
+Lampion runs an HTTP and WebSocket server on your PC. The desktop window, phone browsers and the
 Android app all talk to it.
 
 - **Local only by default.** The server listens on `127.0.0.1`. It listens on your network only while
@@ -40,11 +40,11 @@ Android app all talk to it.
   redirects are checked again, and there is one time budget per link. Imports share one memory budget
   with limits on file size, ZIP entries and picture size.
 - **Model engine.** llama.cpp's `llama-server` runs as a separate process on `127.0.0.1` and ends with
-  the app. Lorelamp downloads official builds from the llama.cpp releases on GitHub and checks each
+  the app. Lampion downloads official builds from the llama.cpp releases on GitHub and checks each
   file against the SHA-256 digest GitHub publishes for it. Start options pass an allowlist: nothing that
   reads files, downloads or overrides the chat template.
 
-Your chats, cards and settings stay in Lorelamp's data folder on your PC. Lorelamp has no account and
+Your chats, cards and settings stay in Lampion's data folder on your PC. Lampion has no account and
 no telemetry.
 
 ## Supported versions

@@ -526,7 +526,11 @@ fn write(_held: &Held, src: &Connection, data_dir: &Path, reason: Reason, limit:
         return Err(e);
     }
     let made = info(&path, name, reason)?;
-    let pruned = prune(&dir, limit, keep)?;
+    // The new backup is there: old ones that stay behind are no reason to fail.
+    let pruned = prune(&dir, limit, keep).unwrap_or_else(|e| {
+        eprintln!("old backups not cleaned up: {e}");
+        0
+    });
     Ok((made, pruned))
 }
 
@@ -546,13 +550,17 @@ pub fn create(data_dir: &Path, reason: Reason) -> Res<(Info, usize)> {
 }
 
 /// Deletes what the retention rule and `limit` drop, never `keep` (see `plan`). Answers how many
-/// went.
+/// went; a file that cannot be deleted (held open, read-only) stays until the next time.
 fn prune(dir: &Path, limit: u64, keep: Option<&str>) -> Res<usize> {
     let (_, gone) = plan(&made_in(dir)?, limit, keep);
+    let mut went = 0;
     for name in &gone {
-        std::fs::remove_file(dir.join(name))?;
+        match std::fs::remove_file(dir.join(name)) {
+            Ok(()) => went += 1,
+            Err(e) => eprintln!("old backup {name} not deleted: {e}"),
+        }
     }
-    Ok(gone.len())
+    Ok(went)
 }
 
 /// Before the migrations of this start: a backup when the database already exists with data

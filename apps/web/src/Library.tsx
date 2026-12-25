@@ -323,6 +323,20 @@ export function Library({ library, loadError, engineNote, onRetry, onChat, onToa
     return () => window.removeEventListener("keydown", onKey);
   }, [shown]);
 
+  // "/" puts the cursor into the search, as long as no text field and no dialog has the keys.
+  const search = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      if (!search.current || typing(document.activeElement) || document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      search.current.focus();
+      search.current.select();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const setStar = async (c: CharInfo, on: boolean) => {
     setStars((m) => new Map(m).set(c.id, on));
     try {
@@ -492,7 +506,9 @@ export function Library({ library, loadError, engineNote, onRetry, onChat, onToa
               <label className="search lib-search">
                 <Icon name="search" small />
                 <input
+                  ref={search}
                   className="input"
+                  aria-keyshortcuts="/"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
@@ -505,6 +521,7 @@ export function Library({ library, loadError, engineNote, onRetry, onChat, onToa
                   aria-label={t("cards.lib.search.label")}
                   data-log-label="Charaktere durchsuchen"
                 />
+                {!query && !tablet && <kbd aria-hidden="true">/</kbd>}
               </label>
               <label className="lib-sort">
                 <span className="sr">{t("cards.lib.sort")}</span>
@@ -625,6 +642,17 @@ export function Library({ library, loadError, engineNote, onRetry, onChat, onToa
                       <Icon name="star" small />
                     </button>
                   )}
+                  {/* Straight into the newest chat, or into the first one; everything else is in the card's menu. */}
+                  {!selecting && !tablet && !open && (
+                    <button
+                      className="cc-go"
+                      onClick={() => onChat(c, false)}
+                      aria-label={c.chats > 0 ? `${t("system.hub.goOn")}: ${c.name}` : t("system.hub.newChatWith", { name: c.name })}
+                      title={c.chats > 0 ? t("system.hub.goOn") : t("cards.startChat")}
+                    >
+                      <Icon name={c.chats > 0 ? "chat" : "plus"} small />
+                    </button>
+                  )}
                   {open && !selecting && !tablet && (
                     <div
                       className="cc-menu"
@@ -725,6 +753,16 @@ export function Library({ library, loadError, engineNote, onRetry, onChat, onToa
                 >
                   <Icon name="star" small />
                   <span className="hide-sm">{allFavorite ? t("cards.lib.fav.no") : t("cards.lib.fav.yes")}</span>
+                </button>
+                <button
+                  className="btn icon-sm"
+                  disabled={working || pickedIds.length < 2 || pickedIds.length > 8}
+                  onClick={() => void (location.hash = `#/groups/new/${pickedIds.join(",")}`)}
+                  aria-label={t("group.start.pick.title")}
+                  title={t("group.start.pick.title")}
+                >
+                  <Icon name="group" small />
+                  <span className="hide-sm">{t("group.start.pick")}</span>
                 </button>
                 <button className="btn icon-sm" disabled={pickedIds.length === 0} onClick={() => setStep("tag")} aria-label={t("cards.lib.tagStep")} title={t("cards.lib.tagStep")}>
                   <Icon name="tag" small />

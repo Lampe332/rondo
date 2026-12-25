@@ -112,6 +112,9 @@ pub struct Desired {
     pub busy: bool,
     /// Unloaded to free the graphics memory: run no model server (see `idle`).
     pub unloaded: bool,
+    /// Someone waits for the model to come up (`idle`): say again why it cannot, even if that was
+    /// said before.
+    pub waking: bool,
 }
 
 /// The compute backend of a build, from the ggml libraries next to the program

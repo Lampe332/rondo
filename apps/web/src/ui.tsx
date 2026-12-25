@@ -9,6 +9,9 @@ const PATHS = {
   plus: "M12 5v14M5 12h14",
   send: "M12 19V5M6 11l6-6 6 6",
   stop: "M7.5 7.5h9v9h-9z",
+  speaker: "M4 9.5v5h3.5l5 4v-13l-5 4H4ZM16 9a4.2 4.2 0 0 1 0 6M18.6 6.4a8 8 0 0 1 0 11.2",
+  pause: "M9 6.5v11M15 6.5v11",
+  play: "M8.5 6v12l9.5-6-9.5-6Z",
   back: "M15 5l-7 7 7 7",
   trash: "M4.5 7h15M10 7V4.5h4V7M6.5 7l.8 12h9.4l.8-12M10 10.5v5M14 10.5v5",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4",
@@ -35,10 +38,13 @@ const PATHS = {
   // Places that come later ("Bald") and the quick actions.
   book: "M5 5.5A1.5 1.5 0 0 1 6.5 4H12v15.5H6.5A1.5 1.5 0 0 1 5 18zM12 4h5.5A1.5 1.5 0 0 1 19 5.5V18a1.5 1.5 0 0 1-1.5 1.5H12M7.5 8h2M14.5 8h2",
   persona: "M4.5 6h15v12h-15zM9 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6.5 15.5a2.8 2.8 0 0 1 5 0M14 10h3M14 13h3",
+  voice: "M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9.2a4 4 0 0 1 0 5.6M18 6.7a7.5 7.5 0 0 1 0 10.6",
+  mute: "M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM16 9.5l5 5M21 9.5l-5 5",
   group: "M3.5 5.5h11v8H8.5l-3 2.5v-2.5h-2zM14.5 9h6v8h-2v2.5l-3-2.5H10v-3.5",
   model: "M7 7h10v10H7zM10 10h4v4h-4zM10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5",
   chart: "M4.5 19.5h15M7 16v-5M12 16V6M17 16v-8",
   qr: "M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h2.5V16h-2.5zM17 17h2.5v2.5H17zM7.5 7.5h.01M16.5 7.5h.01M7.5 16.5h.01",
+  idea: "M12 4a5.5 5.5 0 0 0-3.3 9.9c.5.4.8 1 .8 1.6v2h5v-2c0-.6.3-1.2.8-1.6A5.5 5.5 0 0 0 12 4ZM10.5 20h3",
   memory: "M19.5 12A7.5 7.5 0 1 1 17 6.4M12 8v4l2.5 2.5M19.5 4v3.5H16",
   palette:
     "M12 4.5a7.5 7.5 0 1 0 0 15c.9 0 1.5-.6 1.5-1.4 0-.4-.2-.8-.4-1.1-.2-.3-.4-.7-.4-1.1 0-.8.7-1.4 1.5-1.4H16a3.5 3.5 0 0 0 3.5-3.5c0-3.7-3.4-6.5-7.5-6.5ZM8 12h.01M10 8.5h.01M14.5 8.5h.01",
@@ -67,36 +73,44 @@ export function Icon({ name, small }: { name: IconName; small?: boolean }) {
   );
 }
 
-// The drawing of design/icon/lorelamp-icon-small.svg (256 units): the flame, and the two pages of the
-// open book in its belly.
-const MARK_FLAME = "M148 32C148 70 186 100 186 158A58 58 0 0 1 70 158C70 124 92 104 90 72C96 92 108 104 118 108C112 80 118 54 148 32Z";
-const MARK_PAGES =
-  "M123.5 161C114 152 102 148 91.5 149.5Q89 150 89 152.5L90.4 181Q90.6 184 93.5 184C104 183.5 115 187 123.5 194Z" +
-  "M132.5 161C142 152 154 148 164.5 149.5Q167 150 167 152.5L165.6 181Q165.4 184 162.5 184C152 183.5 141 187 132.5 194Z";
+// The lantern of design/icon/lampion-32.svg (1024 units): the paper with the tail of a speech bubble at
+// its lowest strip, and the three bamboo rings across it.
+const MARK_LANTERN =
+  "M381 177.9Q528 153.3 675 177.9Q789 217.2 858.8 303.7Q927.2 390.9 928 496Q927.2 601.1 858.8 688.3" +
+  "C784.3 782 660.4 838 520 838C408 838 320 892.8 159.4 903C122 904.1 113.8 878.4 133.2 858.5" +
+  "C176 834.6 197.2 795.6 197.2 688.3Q128.8 601.1 128 496Q128.8 390.9 197.2 303.7Q267 217.2 381 177.9Z";
+const MARK_RINGS = "M198.9 303.7Q528 270.2 857.1 303.7M130 496H926M198.9 688.3Q528 721.8 857.1 688.3";
 
-/** Lorelamp's mark, the app icon's cut for small sizes: a flame with an open book in it on the indigo
- *  tile, in the icon's own colours in every theme (tokens --mark-*). The flame flickers (.mark-flick in
- *  style.css, transform only, still with reduced motion); the book does not move. */
+/** Lampion's mark, the app icon's cut for small sizes: a glowing paper lantern shaped like a speech
+ *  bubble on the petrol tile, in the icon's own colours in every theme (tokens --mark-*). The lantern
+ *  swings a little from its cap (.mark-sway in style.css, transform only, still with reduced motion). */
 export function BrandMark({ className }: { className: string }) {
   const id = useId();
   return (
-    <svg className={className} viewBox="0 0 256 256" aria-hidden="true">
+    <svg className={className} viewBox="0 0 1024 1024" aria-hidden="true">
       <defs>
         <linearGradient id={`${id}t`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" style={{ stopColor: "var(--mark-tile-top)" }} />
           <stop offset="1" style={{ stopColor: "var(--mark-tile-bottom)" }} />
         </linearGradient>
-        <radialGradient id={`${id}f`} gradientUnits="userSpaceOnUse" cx="128" cy="176" r="150">
-          <stop offset="0" style={{ stopColor: "var(--mark-flame-core)" }} />
-          <stop offset=".38" style={{ stopColor: "var(--mark-flame-body)" }} />
-          <stop offset=".72" style={{ stopColor: "var(--mark-flame-edge)" }} />
+        <radialGradient id={`${id}g`} gradientUnits="userSpaceOnUse" cx="528" cy="540" r="620">
+          <stop offset="0" stopOpacity=".34" style={{ stopColor: "var(--mark-flame-body)" }} />
+          <stop offset="1" stopOpacity="0" style={{ stopColor: "var(--mark-flame-body)" }} />
+        </radialGradient>
+        <radialGradient id={`${id}f`} gradientUnits="userSpaceOnUse" cx="528" cy="564" r="488">
+          <stop offset="0" style={{ stopColor: "var(--mark-cap)" }} />
+          <stop offset=".2" style={{ stopColor: "var(--mark-flame-core)" }} />
+          <stop offset=".5" style={{ stopColor: "var(--mark-flame-body)" }} />
+          <stop offset=".8" style={{ stopColor: "var(--mark-flame-edge)" }} />
           <stop offset="1" style={{ stopColor: "var(--mark-flame-tip)" }} />
         </radialGradient>
       </defs>
-      <rect width="256" height="256" rx="58" fill={`url(#${id}t)`} />
-      <g transform="translate(128 128) scale(1.14) translate(-128 -126)">
-        <path className="mark-flick" d={MARK_FLAME} fill={`url(#${id}f)`} />
-        <path d={MARK_PAGES} transform="translate(128 172) scale(1.16) translate(-128 -172)" fill="var(--mark-page)" />
+      <rect width="1024" height="1024" rx="232" fill={`url(#${id}t)`} />
+      <rect width="1024" height="1024" rx="232" fill={`url(#${id}g)`} />
+      <g className="mark-sway">
+        <path d={MARK_LANTERN} fill={`url(#${id}f)`} />
+        <path d={MARK_RINGS} fill="none" stroke="var(--mark-rib)" strokeWidth="34" />
+        <rect x="368" y="120" width="320" height="69" rx="25" fill="var(--mark-cap)" />
       </g>
     </svg>
   );

@@ -2,7 +2,7 @@
 // default) and what it changes of the reading settings. A panel beside the story on a desktop, a
 // sheet from below on a phone; the chat stays in view and follows every change at once.
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { errorText, type CharInfo } from "../api";
 import { useFormFactor } from "../app/formfactor";
 import { t } from "../i18n";
@@ -10,10 +10,12 @@ import { rich } from "../i18n/rich";
 import { PickError, prepare, useImageIntake } from "../image";
 import { Icon } from "../ui";
 import { LookFields } from "./LookFields";
+import { NotSaved } from "./NotSaved";
 import { PresetGallery } from "./PresetGallery";
 import { presetName } from "./presets";
 import {
   backdropToCharacter,
+  chatLookKeys,
   deleteCharacterBackdrop,
   deleteChatBackdrop,
   putChatBackdrop,
@@ -35,45 +37,26 @@ type Props = {
   /** The character's picture is shown large. */
   stage: boolean;
   onStage: (on: boolean) => void;
-  onClose: () => void;
 };
 
-/** The panel while the chat's look is still on its way: its frame and the shapes of what comes, so
- *  it never opens blank. */
-export function LookPanelLoading({ onClose }: { onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      e.preventDefault();
-      onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+/** The tab while the chat's look is still on its way: the shapes of what comes, so it never opens
+ *  blank. */
+export function LookPanelLoading() {
   return (
-    <aside className="cv-panel" role="dialog" aria-label={t("chat.look.open")} aria-busy="true">
-      <header className="cv-panel-head">
-        <h2>{t("chat.look.open")}</h2>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label={t("chat.panel.close")} title={t("chat.closeEsc")}>
-          <Icon name="close" small />
-        </button>
-      </header>
-      <div className="cv-panel-body cv-panel-wait">
-        <span className="sr" role="status">
-          {t("chat.panel.loading")}
-        </span>
-        <span className="bar-ph short" aria-hidden="true" />
-        <span className="cv-ph-pic" aria-hidden="true" />
-        <span className="bar-ph" aria-hidden="true" />
-        <span className="bar-ph" aria-hidden="true" />
-        <span className="bar-ph short" aria-hidden="true" />
-      </div>
-    </aside>
+    <div className="cv-tab cv-panel-wait" aria-busy="true">
+      <span className="sr" role="status">
+        {t("chat.panel.loading")}
+      </span>
+      <span className="bar-ph short" aria-hidden="true" />
+      <span className="cv-ph-pic" aria-hidden="true" />
+      <span className="bar-ph" aria-hidden="true" />
+      <span className="bar-ph" aria-hidden="true" />
+      <span className="bar-ph short" aria-hidden="true" />
+    </div>
   );
 }
 
-export function LookPanel({ chatId, character, view, setLook, setFrame, reload, stage, onStage, onClose }: Props) {
-  const panel = useRef<HTMLElement>(null);
+export function LookPanel({ chatId, character, view, setLook, setFrame, reload, stage, onStage }: Props) {
   const file = useRef<HTMLInputElement>(null);
   const desktop = useFormFactor() === "desktop";
   const [busy, setBusy] = useState(false);
@@ -106,17 +89,6 @@ export function LookPanel({ chatId, character, view, setLook, setFrame, reload, 
   });
   const setMode = (m: BackdropMode) => run(() => putChatLook(chatId, { backdrop: m }));
 
-  useEffect(() => {
-    panel.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      e.preventDefault();
-      onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   const slider = (key: keyof Frame, label: string, max: number, unit: string) =>
     shown && (
       <div className="cv-field">
@@ -141,14 +113,8 @@ export function LookPanel({ chatId, character, view, setLook, setFrame, reload, 
     );
 
   return (
-    <aside className={`cv-panel${intake.over ? " over" : ""}`} role="dialog" aria-label={t("chat.look.open")} tabIndex={-1} ref={panel} {...intake.dropProps}>
-      <header className="cv-panel-head">
-        <h2>{t("chat.look.open")}</h2>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label={t("chat.panel.close")} title={t("chat.closeEsc")}>
-          <Icon name="close" small />
-        </button>
-      </header>
-      <div className="cv-panel-body">
+    <div className={`cv-tab${intake.over ? " over" : ""}`} {...intake.dropProps}>
+        <NotSaved keys={chatLookKeys(chatId)} />
         <section className="cv-sec" aria-label={t("chat.panel.bg")}>
           <h3>{t("chat.panel.bg")}</h3>
           {shown ? (
@@ -257,7 +223,6 @@ export function LookPanel({ chatId, character, view, setLook, setFrame, reload, 
           </p>
           <LookFields value={view.look} base={view.global} scope="chat" onChange={setLook} />
         </section>
-      </div>
-    </aside>
+    </div>
   );
 }

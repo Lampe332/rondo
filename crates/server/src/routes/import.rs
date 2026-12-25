@@ -467,6 +467,9 @@ pub(super) struct StQuery {
     user: Option<String>,
     /// Minutes east of UTC of the asking device (SillyTavern writes some dates in local time).
     tz: Option<i32>,
+    /// The changes to and from summer time (`Zone::new`).
+    #[serde(default)]
+    shifts: String,
     card: Option<String>,
     persona: Option<String>,
 }
@@ -480,7 +483,7 @@ pub(super) struct StQuery {
 /// chat belongs to (null: none); `last_date` Unix seconds. ST is only read.
 pub(super) async fn get_sillytavern_contents(State(st): State<AppState>, Query(q): Query<StQuery>) -> ApiResult {
     let install = st_install(&q.path, q.user.as_deref()).await?;
-    let tz = crate::export::clamp_tz(q.tz.unwrap_or(0));
+    let zone = rp_core::st_chat::Zone::new(q.tz.unwrap_or(0), &q.shifts);
     let data = install.data.clone();
     let (cards, personas, chats) = tokio::task::spawn_blocking(move || {
         let cards = sillytavern::cards(&data);
@@ -496,7 +499,7 @@ pub(super) async fn get_sillytavern_contents(State(st): State<AppState>, Query(q
         let chats: Vec<_> = sillytavern::chat_files(&data)
             .into_iter()
             .map(|f| {
-                let read = sillytavern::read_chat(&f.path, tz).map(|(c, hash)| {
+                let read = sillytavern::read_chat(&f.path, &zone).map(|(c, hash)| {
                     let last = c.messages.iter().rev().find_map(|m| m.sent).or(c.created);
                     (c.messages.len(), last, hash, c.character_name)
                 });
@@ -615,6 +618,9 @@ pub(super) struct StBody {
     user: Option<String>,
     job: Option<String>,
     tz: Option<i32>,
+    /// The changes to and from summer time (`Zone::new`).
+    #[serde(default)]
+    shifts: String,
     characters: Option<Vec<String>>,
     personas: Option<Vec<String>>,
     chats: Option<Vec<String>>,
@@ -671,7 +677,7 @@ pub(super) async fn post_sillytavern_import(State(st): State<AppState>, Json(bod
     }
     let install = st_install(&body.path, body.user.as_deref()).await?;
     let data = install.data;
-    let tz = crate::export::clamp_tz(body.tz.unwrap_or(0));
+    let zone = rp_core::st_chat::Zone::new(body.tz.unwrap_or(0), &body.shifts);
     let (want_cards, want_personas, want_chats) = (unique(body.characters), unique(body.personas), unique(body.chats));
     let mut results = vec![];
 
@@ -720,7 +726,7 @@ pub(super) async fn post_sillytavern_import(State(st): State<AppState>, Json(bod
                     out.push(FileResult::error(&name, "not_found"));
                     continue;
                 };
-                let (chat, hash) = match sillytavern::read_chat(&file.path, tz) {
+                let (chat, hash) = match sillytavern::read_chat(&file.path, &zone) {
                     Ok(read) => read,
                     Err(code) => {
                         out.push(FileResult::error(&name, code));

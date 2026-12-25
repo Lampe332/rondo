@@ -65,14 +65,12 @@ async fn main() {
             None => println!("phone:  (no LAN IP found)"),
         }
     }
-    let engine = running.engine.clone();
+    let close = running.closer();
     tokio::select! {
         _ = running.wait() => {}
         _ = tokio::signal::ctrl_c() => log.write(Entry::new(Level::Info, "server", "stop", "server stopped (Ctrl+C)")),
     }
-    if let Some(engine) = engine {
-        engine.shutdown();
-    }
+    close();
     log.flush(std::time::Duration::from_secs(2));
 }
 

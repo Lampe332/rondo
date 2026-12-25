@@ -1,15 +1,16 @@
-// The row of actions under a message: copy, edit, rewind, branch off, and on the chat's last reply
-// "Neu generieren" and "Weiter schreiben" in front of them.
+// The row of actions under a message. In sight is what is used often: on the chat's last reply
+// "Neu generieren" and "Weiter schreiben", then copy, edit and reading aloud (handed in as
+// `children`). The rest (keep as a fact, branch off, rewind) is behind "Mehr", so the row fits a phone.
 //
-// Adding an action: one more `.icon-btn` with an `aria-label` and a `title`, either here after
-// "Ab hier abzweigen" or handed in as `children` by the message (they are drawn last). The row
-// wraps on a phone, so a further button needs no other change. `disabled={locked}` for anything
-// that must wait while the model writes in this chat.
+// Adding an action: one more item of the menu, or an `.icon-btn` with an `aria-label` and a `title`
+// if it is needed all the time. `disabled: locked` for anything that must wait while the model writes.
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import type { Msg } from "../api";
 import { t } from "../i18n";
+import { selectedIn, shorten } from "../memory/Tray";
 import { Icon } from "../ui";
+import { MoreMenu, type MenuItem } from "./Menu";
 
 /** What can be done with a message. One stable object, so a message re-renders only when it changes. */
 export type Actions = {
@@ -24,6 +25,8 @@ export type Actions = {
   regen: (m: Msg) => void;
   /** More text at the end of the chat's last reply. */
   more: (m: Msg) => void;
+  /** Opens "Merken" with this text: a fact the character keeps. */
+  remember: (text: string) => void;
 };
 
 /** Whether this message can be written again or on: not this one (only the chat's last reply to a
@@ -39,11 +42,18 @@ type Props = {
   copied: boolean;
   write: Write;
   act: Actions;
-  /** Further actions of the message, drawn after the built-in ones. */
+  /** Further actions in sight, drawn before "Mehr". */
   children?: ReactNode;
 };
 
 export function MessageActions({ m, locked, canRewind, copied, write, act, children }: Props) {
+  // Opening the menu can drop the selection, so it is read when the finger goes down.
+  const picked = useRef("");
+  const rest: MenuItem[] = [
+    { key: "remember", icon: "memory", label: t("memory.remember"), run: () => act.remember(picked.current || shorten(m.content)) },
+    { key: "fork", icon: "fork", label: t("chat.act.fork"), disabled: locked, run: () => act.fork(m.id) },
+  ];
+  if (canRewind) rest.push({ key: "rewind", icon: "rewind", label: t("chat.act.rewind"), disabled: locked, run: () => act.rewind(m) });
   return (
     <div className="msg-actions">
       {write !== "no" && (
@@ -75,15 +85,8 @@ export function MessageActions({ m, locked, canRewind, copied, write, act, child
       <button className="icon-btn" title={t("chat.act.edit")} aria-label={t("chat.edit.label")} disabled={locked} onClick={() => act.edit(m)}>
         <Icon name="pencil" small />
       </button>
-      {canRewind && (
-        <button className="icon-btn" title={t("chat.act.rewind.title")} aria-label={t("chat.act.rewind")} disabled={locked} onClick={() => act.rewind(m)}>
-          <Icon name="rewind" small />
-        </button>
-      )}
-      <button className="icon-btn" title={t("chat.act.fork.title")} aria-label={t("chat.act.fork")} disabled={locked} onClick={() => act.fork(m.id)}>
-        <Icon name="fork" small />
-      </button>
       {children}
+      <MoreMenu label={t("chat.more.message")} title={t("chat.more")} items={rest} onPress={(b) => (picked.current = selectedIn(b))} />
     </div>
   );
 }

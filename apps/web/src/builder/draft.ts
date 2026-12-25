@@ -1,7 +1,7 @@
 // The card builder's data: the plan, the card being built, what the server answers, and the small
 // pieces of logic that need no server (the outline, macros, the token estimate).
 
-import { api, postJson, type CharInfo } from "../api";
+import { api, postJson, type Character, type CharInfo } from "../api";
 import { t } from "../i18n";
 
 export type Plan = {
@@ -166,5 +166,13 @@ export const writeField = (body: { plan: Plan; draft: Draft; field: Field; from:
   api<DraftAnswer>("/builder/draft", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
 
 export const saveDraft = (draft: Draft, from: number | null) => postJson<CharInfo>("/builder/save", { draft, from });
+
+/** Changes a character made from an earlier state of this draft. What the card editor's request does
+ *  not carry (lore, author, version) needs a new character: then the answer is null. */
+export async function updateMade(id: number, before: Draft, draft: Draft): Promise<CharInfo | null> {
+  const { lore, creator, version, ...card } = draft;
+  if (JSON.stringify([lore, creator, version]) !== JSON.stringify([before.lore, before.creator, before.version])) return null;
+  return (await postJson<Character>(`/characters/${id}`, card, "PUT")).info;
+}
 
 export const draftOf = (id: number) => api<{ draft: Draft }>(`/builder/from/${id}`);

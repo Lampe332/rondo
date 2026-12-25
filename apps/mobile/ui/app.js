@@ -1,4 +1,4 @@
-// Start page of the Android app: find Lorelamp on a PC, then hand the WebView over to it.
+// Start page of the Android app: find Lampion on a PC, then hand the WebView over to it.
 // Everything that touches the network or checks an address lives in the Rust part.
 'use strict';
 
@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 
 // Error codes from the Rust part (link.rs `Fail`) and of the camera, in the phone's language (i18n.js).
 const ERRORS = new Set(['not_a_link', 'not_http', 'not_local', 'no_token', 'bad_address', 'bad_code', 'unreachable',
-  'not_lorelamp', 'token_rejected', 'wrong_code', 'too_many', 'lan_off', 'storage', 'camera']);
+  'not_lampion', 'token_rejected', 'wrong_code', 'too_many', 'lan_off', 'storage', 'camera']);
 const sentence = (code) => t(ERRORS.has(code) ? `err.${code}` : 'err.other');
 
 /** How deep a view lies, so going on slides one way and going back the other. */
@@ -48,6 +48,7 @@ async function openSaved() {
   try {
     openPc(await invoke('open_saved'));
   } catch (code) {
+    if (code === 'none_saved') $('back-to-pc').hidden = true;
     if (code === 'unreachable') showDown();
     else showStart(sentence(code === 'none_saved' ? 'token_rejected' : code));
   }
@@ -119,6 +120,7 @@ async function watch() {
     } catch (code) {
       if (code !== 'unreachable') {
         // The PC answers but no longer knows this phone: nothing to wait for.
+        if (code === 'none_saved') $('back-to-pc').hidden = true;
         if (alive()) showStart(sentence(code === 'none_saved' ? 'token_rejected' : code));
         return;
       }
@@ -339,7 +341,7 @@ $('offer-no').addEventListener('click', declineOffer);
     // shows the start page
   }
   const rescan = new URLSearchParams(location.search).has('rescan');
-  $('back-to-pc').hidden = !(rescan && start.saved);
+  $('back-to-pc').hidden = !start.saved;
   if (start.offer) showOffer(start.offer, start.saved);
   else if (start.offer_fail) showStart(sentence(start.offer_fail));
   else if (start.saved && !rescan) openSaved();

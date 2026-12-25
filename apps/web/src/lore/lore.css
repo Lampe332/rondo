@@ -1,0 +1,140 @@
+/* Lorebooks (src/lore/). The page borrows the frame of the persona manager (.personas, .pl, .pe);
+   here is only what a book adds: entries, the field that tries a text out, and the chat's panel. */
+
+.lb { position: relative; }
+.chat-main.lb:has(.lb-start) { --page-max: var(--page-narrow); }
+.lb-list { display: grid; gap: 2px; }
+.lb-cardpick { margin-top: 18px; padding: 0 10px; }
+.lb-cardpick .field-label { font-size: 13px; color: var(--muted); }
+.lb-num { max-width: 160px; }
+.lb-lead { max-width: 68ch; line-height: 1.55; }
+
+/* First visit: what a lorebook is, beside an entry as it will look. */
+.lb-start { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(28px, 4vw, 72px); align-items: start; }
+.lb-intro { display: grid; gap: 14px; justify-items: start; }
+.lb-intro h2 { font: 400 var(--h2)/1.2 var(--display); }
+.lb-intro > p { max-width: 56ch; color: var(--muted); line-height: 1.6; }
+.lb-intro .btn-row { margin-top: 8px; }
+.lb-intro .lb-cardpick { padding: 0; width: min(100%, 320px); }
+.lb-sample { margin: 0; display: grid; gap: 10px; }
+.lb-sample figcaption { font-size: 13px; color: var(--faint); }
+.lb-sample .lb-view { background: var(--surface); border-radius: var(--radius-card); padding: 24px; }
+.lb-view { display: grid; gap: 10px; min-width: 0; }
+.lb-view b { font: 400 18px/1.3 var(--display); overflow-wrap: anywhere; }
+.lb-view p { color: var(--muted); line-height: 1.6; max-width: 72ch; white-space: pre-line; overflow-wrap: anywhere; }
+.lb-words { display: flex; flex-wrap: wrap; gap: 6px; }
+.lb-words:empty { display: none; }
+.lb-words .tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* Entries: rows on one surface, parted by a line; the open one shows its fields below itself. */
+.lb-head { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.lb-head > div { display: grid; gap: 4px; flex: 1 1 260px; min-width: 0; }
+.lb-filter { position: relative; display: flex; align-items: center; gap: 14px; }
+.lb-filter > .ic { position: absolute; left: 13px; color: var(--faint); pointer-events: none; }
+.lb-filter .input { padding-left: 38px; }
+.lb-filter .help { flex: none; }
+.lb-entries { list-style: none; margin: 0; padding: 0; display: grid; }
+.lb-entry { min-width: 0; box-shadow: inset 0 -1px 0 var(--border); }
+.lb-entry:last-child { box-shadow: none; }
+.lb-entry > .lb-view { padding: 18px 0; }
+.lb-entry.off :is(.lb-text, .lb-view) { opacity: .6; }
+.lb-row { display: flex; align-items: center; gap: 14px; }
+.lb-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 10px 8px 6px; margin-left: -6px; border-radius: var(--radius-inner); text-align: left; transition: background-color .15s; }
+.lb-toggle:hover { background: var(--raised); }
+.lb-toggle > .ic, .lb-more > summary > .ic { flex: none; color: var(--faint); transition: transform .18s var(--ease-out); transform: rotate(-90deg); }
+.lb-toggle[aria-expanded="true"] > .ic, .lb-more[open] > summary > .ic { transform: none; }
+.lb-text { display: grid; gap: 2px; min-width: 0; line-height: 1.35; }
+.lb-text b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-text small { font-size: 12.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-fields { display: grid; gap: 20px; padding: 10px 0 24px 28px; }
+.lb-content { min-height: 120px; }
+.lb-size { justify-self: end; margin: 0; }
+.lb-chip { max-width: 100%; }
+.lb-chip > span { overflow: hidden; text-overflow: ellipsis; }
+.lb-note { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--pill-warn-ink); background: var(--pill-warn-bg); padding: 9px 12px; border-radius: var(--radius-inner); }
+.lb-note .ic { flex: none; margin-top: 2px; }
+.lb-nothing { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.lb-rest { justify-self: start; }
+.lb-more > summary { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 32px; cursor: pointer; list-style: none; color: var(--muted); font-weight: 500; border-radius: 8px; }
+.lb-more > summary::-webkit-details-marker { display: none; }
+.lb-more > summary:hover { color: var(--text); }
+.lb-more-body { display: grid; gap: 20px; padding-top: 16px; }
+.lb-fine { display: block; }
+.lb-fine h3 { margin: 0; font: 400 20px/1.25 var(--display); color: var(--text); }
+
+/* Try a text: the words that brought an entry in are marked, the entries follow. */
+.lb-try-save { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.lb-result { display: grid; gap: 12px; transition: opacity .15s; }
+.lb-result[aria-busy="true"] { opacity: .6; }
+.lb-marked { max-width: 72ch; max-height: 220px; overflow-y: auto; color: var(--muted); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lb-marked mark { background: var(--pill-warn-bg); color: var(--pill-warn-ink); font-weight: 500; padding: 2px 5px; border-radius: 5px; }
+.lb-hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.lb-hits li { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; }
+.lb-hits .ic { align-self: center; color: var(--positive); }
+.lb-hits b { font-weight: 500; overflow-wrap: anywhere; }
+.lb-hits span { color: var(--faint); font-size: 13px; overflow-wrap: anywhere; }
+
+/* The characters a book belongs to. */
+/* Right after an import: where the book applies, on a surface of its own above the fields. */
+.lb-ask { display: grid; gap: 14px; padding: 18px 20px; border-radius: var(--radius-inner); background: var(--raised); }
+.lb-ask .btn.solid { background: var(--active); }
+.lb-ask-head { display: grid; gap: 4px; }
+.lb-ask h3 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.35; }
+.lb-ask p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; max-width: 62ch; text-wrap: pretty; }
+.lb-ask .error { color: var(--danger, var(--text)); }
+.lb-ask-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lb-chars { display: grid; gap: 14px; }
+.lb-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px; max-height: 340px; overflow-y: auto; overscroll-behavior: contain; padding: 2px; scrollbar-width: thin; }
+.lb-char { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 7px 12px 7px 8px; border-radius: var(--radius-inner); background: var(--ground); box-shadow: inset 0 0 0 1px var(--field-line); text-align: left; transition: box-shadow .15s; }
+.lb-char:hover { box-shadow: inset 0 0 0 1px var(--control); }
+.lb-char[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--text); }
+.lb-char .av { width: 36px; height: 36px; font-size: 16px; flex: none; }
+.lb-char > span:not(.av) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-char > .ic { flex: none; }
+
+.lb-drop { position: absolute; inset: 12px; z-index: 20; display: grid; place-content: center; justify-items: center; gap: 10px; border-radius: var(--radius-card); background: var(--scrim); outline: 2px dashed var(--focus-line); outline-offset: -2px; pointer-events: none; }
+.lb-drop b { font: 400 20px/1.3 var(--display); color: var(--text); }
+
+/* The chat's panel. */
+.lb-used { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.lb-used li { display: grid; gap: 2px; min-width: 0; }
+.lb-used b { font-weight: 500; overflow-wrap: anywhere; }
+.lb-used span { font-size: 13px; color: var(--faint); overflow-wrap: anywhere; }
+.lb-switches { display: grid; gap: 18px; }
+.lb-switches b { overflow-wrap: anywhere; }
+.lb-panel-empty { display: grid; gap: 16px; justify-items: start; }
+.lb-panel-empty p { color: var(--muted); line-height: 1.6; }
+.lb-panel-empty .bar-ph { height: 14px; }
+.lb-panel-empty[aria-busy] { justify-items: stretch; }
+
+html[data-form="tablet"] .lb :is(.btn.sm, .tag-edit, .lb-filter .input, .lb-cardpick .input) { min-height: var(--tb-touch); }
+html[data-form="tablet"] .lb .tag-edit .tag-chip { height: 40px; }
+html[data-form="tablet"] .lb .tag-x { width: 38px; height: 38px; }
+html[data-form="tablet"] .lb .lb-more > summary { min-height: var(--tb-touch); }
+html[data-form="tablet"] .lb-panel .btn.sm { min-height: var(--tb-touch); }
+@media (max-width: 1099px) {
+  .lb .pl { gap: 10px; }
+}
+@media (max-width: 899px) {
+  .lb-start { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 767px) {
+  .lb-fields { padding-left: 0; }
+  .lb-toggle { min-height: 64px; }
+  .lb-intro .btn, .lb-head .btn, .lb-try-save .btn, .lb-rest, .lb-nothing .btn, .lb .btn.sm, .lb-panel .btn.sm { height: 44px; }
+  .lb-filter .input, .lb-cardpick .input { height: 44px; font-size: 16px; }
+  .lb .tag-edit .tag-chip { height: 36px; }
+  .lb .tag-x { width: 36px; height: 36px; }
+  .lb .tag-input { height: 36px; font-size: 16px; }
+  .lb-more > summary { min-height: 44px; }
+  .lb-sample .lb-view { padding: 18px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lb-toggle > .ic, .lb-more > summary > .ic { transition: none; }
+}
+
+/* A phone's chat bar has no room: the book sits in the message box beside "Aussehen" until you type. */
+@media (max-width: 767px) {
+  .chat-tools .lb-bar-btn.lb-bar-btn { display: none; }
+  .box .lb-box-btn { margin-left: -8px; }
+}

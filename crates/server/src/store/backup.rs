@@ -28,12 +28,15 @@ impl Store {
     /// Replaces the whole database with the backup at `src` (checked with `backup::check`
     /// before). Answers the schema version of the backup and the version after its migrations.
     pub fn restore_from(&mut self, src: &Path) -> Res<(usize, usize)> {
+        let before = Self::character_ids(&self.conn)?;
         let from = backup::open_source(src)?;
         backup::copy(&from, &mut self.conn)?;
         drop(from);
         let _: String = self.conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
         self.conn.execute_batch("PRAGMA foreign_keys = ON;")?;
         let versions = migrate(&mut self.conn)?;
+        // The backup holds no pictures: each character gets its own back, before anything is cleaned up.
+        self.sort_pictures(&before)?;
         self.cleanup()?;
         Ok(versions)
     }
@@ -450,6 +453,24 @@ mod tests {
         drop(held);
         assert_eq!(remove_many(&dir, &all).unwrap().len(), 3);
         assert_eq!(std::fs::read_dir(dir.join(DIR)).unwrap().count(), 0);
+        drop(s);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// An old backup that cannot be deleted does not make the new one fail; the others go.
+    #[cfg(windows)]
+    #[test]
+    fn an_old_backup_held_open_does_not_fail_the_new_one() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const SHARE_READ_WRITE: u32 = 0x1 | 0x2;
+        let (s, dir) = filled();
+        let old: Vec<String> = (1..=KEEP_MIGRATION + 2).map(|d| fake(&dir, &day(&format!("2026-01-0{d}")), "migration", 10)).collect();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(SHARE_READ_WRITE).open(dir.join(DIR).join(&old[0])).unwrap();
+        let (made, pruned) = create(&dir, Reason::Migration).unwrap();
+        assert_eq!(pruned, 2, "three were due, one is held open");
+        let names: Vec<_> = list(&dir).unwrap().into_iter().map(|b| b.name).collect();
+        assert!(names.contains(&made.name) && names.contains(&old[0]) && !names.contains(&old[1]), "{names:?}");
+        drop(held);
         drop(s);
         let _ = std::fs::remove_dir_all(dir);
     }

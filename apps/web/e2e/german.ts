@@ -17,7 +17,7 @@ const WORDS = (
 // "aus" is German for "off" and no word of the other three; "morgen" and "alle" likewise.
 
 /** Names and terms that stay as they are in every language. Add proper names here, nothing else. */
-export const KEEP = ["Lorelamp", "SillyTavern", "RisuAI", "Hugging Face", "Messenger", "Bordeaux", "Bento", "Dashboard", "Explorer", "Windows"];
+export const KEEP = ["Lampion", "SillyTavern", "RisuAI", "Hugging Face", "Messenger", "Bordeaux", "Bento", "Dashboard", "Explorer", "Windows"];
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

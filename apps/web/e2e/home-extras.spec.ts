@@ -25,7 +25,7 @@ async function shot(page: Page, name: string) {
 }
 
 for (const layout of LAYOUTS) {
-  test(`${layout}: Layout-Menü, neuer Chat mit einer Figur, Geplantes`, async ({ page, open }) => {
+  test(`${layout}: Layout-Menü, neuer Chat mit einer Figur, neue Gruppe`, async ({ page, open }) => {
     await setLayout(layout);
     await open("/");
     // The switch names the layout on screen and offers all five.
@@ -37,10 +37,9 @@ for (const layout of LAYOUTS) {
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
     await expect(layoutSwitch(page)).toBeFocused();
-    // What is planned is one line, not tiles; the model library is built and no longer on it.
-    const soon = page.getByRole("list", { name: "Bald in der App" });
-    await expect(soon.getByRole("listitem")).toHaveCount(4);
-    await expect(soon).not.toContainText("Modell");
+    // Nothing is announced for later; with two figures the page leads to a new group.
+    await expect(page.locator(".view").first()).not.toContainText(/\bBald\b/);
+    await expect(page.getByRole("link", { name: "Neuer Gruppen-Chat" })).toHaveAttribute("href", "#/groups/new");
     // A fresh chat with a figure is one press away.
     const before = (await library()).characters.find((c) => c.name === "Mara Voss")!.chats;
     await shown(page, "Neuer Chat mit Mara Voss").click();
@@ -82,17 +81,17 @@ test("Bühne auf dem Handy: Titel und Layout-Schalter oben, wie in den anderen L
   await expect(sw).toHaveAccessibleName(/Bühne/);
 });
 
-test("Navigation: nichts Geplantes mit „Bald“, die Startseite nennt es einmal", async ({ page, open }) => {
+test("Navigation: Spielen, Welt und System in fester Reihenfolge, nichts mit „Bald“", async ({ page, open }) => {
   await setLayout("bisher");
   await open("/");
   if (!isPhone(page)) {
     const side = page.locator("aside.side");
     await expect(side).toBeVisible();
-    await expect(side).not.toContainText(/Bald|Gruppen-Chat|Lorebooks|Statistik|Gedächtnis/);
-    // What "Mehr" held besides them is in the list itself now.
-    await expect(side.getByRole("link", { name: "Handy verbinden" })).toBeVisible();
+    await expect(side).not.toContainText(/\bBald\b/);
+    const names = ["Start", "Charaktere", "Gruppen", "Lorebooks", "Personas", "Modelle finden", "Handy verbinden", "Statistik"];
+    const links = await side.locator("nav a").allInnerTexts();
+    expect(links.map((s) => s.trim()).filter((s) => names.includes(s))).toEqual(names);
   }
-  await expect(page.getByRole("list", { name: "Bald in der App" })).toBeAttached();
 });
 
 test("Favorit: der Stern gilt wie in der Bibliothek und stellt die Figur nach vorn", async ({ page, open }) => {
@@ -101,7 +100,7 @@ test("Favorit: der Stern gilt wie in der Bibliothek und stellt die Figur nach vo
   try {
     await setLayout("dashboard");
     await open("/");
-    const figures = page.getByRole("region", { name: /^Deine Figuren/ });
+    const figures = page.getByRole("region", { name: /^Deine Charaktere/ });
     const star = figures.getByRole("button", { name: "Kapitän Ilse Brandt: Favorit" });
     await expect(star).toHaveAttribute("aria-pressed", "false");
     await star.click({ force: true }); // it shows on hover where a pointer hovers

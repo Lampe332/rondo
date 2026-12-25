@@ -12,12 +12,15 @@ mod engine;
 mod export;
 mod fetch;
 mod general;
+mod groups;
 mod import;
 mod lan;
 pub(crate) use lan::get_manifest as manifest;
 mod library;
 mod local_models;
 mod logs;
+mod lorebooks;
+mod memory;
 mod messages;
 mod picture_link;
 mod regenerate;
@@ -25,8 +28,10 @@ mod models;
 pub(crate) mod personas;
 mod purpose;
 mod search;
+mod suggest;
 mod system;
 mod tutorial;
+mod usage;
 mod ws;
 
 use std::path::PathBuf;
@@ -127,6 +132,7 @@ fn shared() -> Router<AppState> {
         .route("/models/search", get(fetch::get_search))
         .route("/models/local", get(local_models::get_local))
         .route("/library", get(library::get_library))
+        .route("/stats", get(usage::get_usage))
         .route("/settings", put(library::put_settings))
         .route("/general", get(general::get_general).put(general::put_general))
         .route("/tutorial", get(tutorial::get_tutorial).put(tutorial::put_tutorial))
@@ -176,7 +182,26 @@ fn shared() -> Router<AppState> {
             get(personas::get_persona_avatar).put(personas::put_persona_avatar).delete(personas::delete_persona_avatar),
         )
         .route("/personas/{id}/avatar-position", put(personas::put_persona_avatar_position))
+        .route("/lorebooks", get(lorebooks::get_lorebooks).post(lorebooks::post_lorebook).layer(DefaultBodyLimit::max(lorebooks::MAX_BOOK_BYTES)))
+        // A card picture with a book may be as large as any card.
+        .route("/lorebooks/import", post(lorebooks::post_import))
+        .route(
+            "/lorebooks/{id}",
+            get(lorebooks::get_lorebook)
+                .put(lorebooks::put_lorebook)
+                .delete(lorebooks::delete_lorebook)
+                .layer(DefaultBodyLimit::max(lorebooks::MAX_BOOK_BYTES)),
+        )
+        .route("/lorebooks/{id}/restore", post(lorebooks::restore_lorebook))
+        .route("/lorebooks/{id}/export", get(lorebooks::get_export))
+        .route("/lorebooks/{id}/test", post(lorebooks::post_test))
+        .route("/characters/{id}/lorebook", get(lorebooks::get_card_lorebook))
+        .route("/characters/{id}/lorebook/copy", post(lorebooks::post_card_copy))
+        .route("/chats/{id}/lore", get(lorebooks::get_chat_lore).put(lorebooks::put_chat_lore))
         .route("/chats", post(chats::post_chat))
+        .route("/groups", get(groups::get_groups).post(groups::post_group))
+        .route("/chats/{id}/group", get(groups::get_group).put(groups::put_group))
+        .route("/chats/{id}/speak", post(groups::speak))
         .route("/chats/export", post(chats::export_chats))
         .route("/chats/{id}/export", get(chats::export_chat))
         .route("/chats/{id}", put(chats::put_chat).delete(chats::delete_chat))
@@ -184,6 +209,13 @@ fn shared() -> Router<AppState> {
         .route("/chats/{id}/card", get(chats::get_chat_card).put(chats::put_chat_card).delete(chats::delete_chat_card))
         .route("/chats/{id}/persona", put(personas::put_chat_persona))
         .route("/chats/{id}/unrewind", post(messages::undo_rewind))
+        .route("/chats/{id}/memory", get(memory::get_memory).put(memory::put_memory))
+        .route("/chats/{id}/memory/write", post(memory::write))
+        .route("/chats/{id}/memory/stop", post(memory::stop))
+        .route("/chats/{id}/memory/facts", post(memory::post_fact))
+        .route("/memory/facts/{id}", put(memory::put_fact).delete(memory::delete_fact))
+        .route("/chats/{id}/suggest", post(suggest::post_suggest))
+        .route("/chats/{id}/suggest/stop", post(suggest::stop))
         .route("/chat-look", get(chat_look::get_look).put(chat_look::put_look))
         .route("/chats/{id}/look", get(chat_look::get_chat_look).put(chat_look::put_chat_look))
         .route(

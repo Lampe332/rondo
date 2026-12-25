@@ -1,23 +1,15 @@
 // Shared pieces of the five start layouts: the data they show, the backdrop, the rows, tiles and
 // measurements more than one layout uses.
 
-import { t, texts } from "../i18n";
+import { t } from "../i18n";
 import { rich } from "../i18n/rich";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { chatName, modelFacts, modelName, num, snippet, when, type CharInfo, type EngineInfo, type Library as Lib, type Recent, type Timings } from "../api";
 import type { Command } from "../commands";
 import type { HomeLayoutId } from "../theme";
-import { hueStyle, Icon, Portrait, type IconName } from "../ui";
-import { ModelAct, modelState, NewChat, Star } from "./extras";
-
-/** Planned places of the app (from the plan), named once at the start page's foot until they exist.
- *  Never links, and never in the navigation. */
-export const SOON: { id: string; icon: IconName; name: string; note: string }[] = [
-  texts({ id: "group", icon: "group" }, { name: "shell.soon.group", note: "shell.soon.group.note" }),
-  texts({ id: "lore", icon: "book" }, { name: "shell.soon.lore", note: "shell.soon.lore.note" }),
-  texts({ id: "stats", icon: "chart" }, { name: "shell.soon.stats", note: "shell.soon.stats.note" }),
-  texts({ id: "memory", icon: "memory" }, { name: "shell.soon.memory", note: "shell.soon.memory.note" }),
-];
+import { RecentFace } from "../group/Faces";
+import { hueStyle, Icon, Portrait } from "../ui";
+import { GroupLink, ModelAct, modelState, NewChat, Star } from "./extras";
 
 /** `info`: what `/engine` says about the model (name, quant, context), as the sidebar shows it. */
 export type EngineView = { status: "ready" | "loading" | "error" | "offline" | "connecting" | "idle"; label: string; info?: EngineInfo | null };
@@ -64,8 +56,9 @@ export function derive(library: Lib, live: Timings | null): Data {
   const byUse = [...characters].sort((a, b) => rank(a) - rank(b));
   const since = Date.now() / 1000 - FRESH_DAYS * 86400;
   // Before the first chat the first steps offer every figure; "new" starts to mean something after it.
+  const inGroup = new Set(recent.flatMap((r) => r.group?.map((g) => g.id) ?? []));
   const fresh = (recent.length === 0 ? [] : characters)
-    .filter((c) => c.chats === 0 && c.created_at >= since)
+    .filter((c) => c.chats === 0 && !inGroup.has(c.id) && c.created_at >= since)
     .sort((a, b) => b.created_at - a.created_at || b.id - a.id)
     .slice(0, FRESH_MAX);
   return {
@@ -291,6 +284,7 @@ export function QuickBar({ data, onPalette, onImport }: Pick<ViewProps, "onPalet
         <Icon name="upload" small />
         {t("system.hub.import")}
       </button>
+      <GroupLink characters={data.characters} className="btn sm solid" />
       <a className="btn sm solid" href="#/personas">
         <Icon name="persona" small />
         {t("system.hub.personas")}
@@ -398,7 +392,7 @@ export function EngineStats({ engine, timings, heading }: { engine: EngineView; 
 export function ChatLine({ r }: { r: Recent }) {
   return (
     <a className="chat-line" href={`#/chat/${r.chat.id}`} style={hueStyle(r.name)} data-log-label="Chat öffnen">
-      <Portrait who={who(r)} className="av" />
+      <RecentFace who={who(r)} className="av" />
       <span className="cl-text">
         <span className="cl-head">
           <b>{r.name}</b>
@@ -418,7 +412,7 @@ export function ChatLine({ r }: { r: Recent }) {
 export function LeadCard({ lead, className }: { lead: Recent; className: string }) {
   return (
     <a className={className} href={`#/chat/${lead.chat.id}`} style={hueStyle(lead.name)} data-log-label="Weiterschreiben">
-      <Portrait who={who(lead)} className="pic" />
+      <RecentFace who={who(lead)} className="pic" />
       <span className="lead-text">
         <span className="who">
           {rich("system.hub.lastWith", { name: <b>{lead.name}</b> })}
@@ -444,13 +438,21 @@ export function LeadActions({ lead, onNewChat }: { lead: Recent; onNewChat: (id:
         {t("system.hub.goOn")}
         <Icon name="next" small />
       </a>
-      <button type="button" className="btn" onClick={() => onNewChat(lead.chat.character_id)} data-log-label="Neuer Chat mit der Figur">
-        <Icon name="plus" small />
-        {t("system.hub.newChat")}
-      </button>
-      <a className="btn ghost" href={`#/char/${lead.chat.character_id}/chats`} data-log-label="Alle Chats der Figur">
-        {t("system.hub.allChats")}
-      </a>
+      {lead.group ? (
+        <a className="btn" href="#/groups" data-log-label="Alle Gruppen">
+          {t("group.all")}
+        </a>
+      ) : (
+        <>
+          <button type="button" className="btn" onClick={() => onNewChat(lead.chat.character_id)} data-log-label="Neuer Chat mit der Figur">
+            <Icon name="plus" small />
+            {t("system.hub.newChat")}
+          </button>
+          <a className="btn ghost" href={`#/char/${lead.chat.character_id}/chats`} data-log-label="Alle Chats der Figur">
+            {t("system.hub.allChats")}
+          </a>
+        </>
+      )}
     </div>
   );
 }

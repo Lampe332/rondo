@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::card::Card;
+use crate::memory::Memory;
 
 /// Narration rules, written in German for every language of the app; `{{language_rule}}` is the one
 /// line that says which language the replies are in ([`Language::rule`]).
@@ -23,7 +24,7 @@ Regeln:
 
 /// Templates of the Gemma family require strictly alternating turns starting with the user, so a
 /// chat that opens with the character's greeting gets this fixed opener in front (static = cached).
-const OPENER: &str = "(Die Szene beginnt.)";
+pub(crate) const OPENER: &str = "(Die Szene beginnt.)";
 
 /// The language the figures answer in: the app's language (setting `language`). German is the
 /// default and leaves the prompt as it always was (replies follow the user's language). Any other
@@ -57,7 +58,7 @@ impl Language {
 
     /// The language line of the head's rules: in German like the rules around it, then once more
     /// in the language itself.
-    fn rule(self) -> &'static str {
+    pub(crate) fn rule(self) -> &'static str {
         match self {
             Language::De => "Schreibe in der Sprache, in der der Nutzer schreibt (Standard: Deutsch).",
             Language::En => "Schreibe deine Antworten immer auf Englisch, auch wenn die Figurenkarte, diese Regeln oder der Nutzer eine andere Sprache verwenden. Always write your replies in English.",
@@ -67,7 +68,7 @@ impl Language {
     }
 
     /// The per-reply reminder; none for German.
-    fn note(self) -> Option<&'static str> {
+    pub(crate) fn note(self) -> Option<&'static str> {
         match self {
             Language::De => None,
             Language::En => Some("Reply in English."),
@@ -233,7 +234,7 @@ impl UserFigure {
     }
 
     /// The `# Nutzerfigur` block with macros resolved, or None if every field is empty.
-    fn block(&self, user_name: &str, r: impl Fn(&str) -> String) -> Option<String> {
+    pub(crate) fn block(&self, user_name: &str, r: impl Fn(&str) -> String) -> Option<String> {
         let pronouns = r(&self.pronouns);
         let pronouns = pronouns.trim();
         let mut body = vec![];
@@ -291,7 +292,7 @@ pub fn tail(lang: Language, card: &Card, user_name: &str) -> String {
     notes(lang.note(), None, card, user_name)
 }
 
-fn notes(language: Option<&str>, length: Option<&str>, card: &Card, user_name: &str) -> String {
+pub(crate) fn notes(language: Option<&str>, length: Option<&str>, card: &Card, user_name: &str) -> String {
     let mut notes = vec![];
     if !card.post_history_instructions.is_empty() {
         notes.push(resolve(&card.post_history_instructions, &card.name, user_name));
@@ -309,28 +310,49 @@ fn notes(language: Option<&str>, length: Option<&str>, card: &Card, user_name: &
 /// Messages of the same role in a row (e.g. from an imported chat) form one turn, joined by a
 /// blank line, so the turns strictly alternate; the stored history stays as it is.
 pub fn build(lang: Language, card: &Card, user_name: &str, persona: &UserFigure, history: &[Turn]) -> Vec<ChatMsg> {
-    assemble(lang, lang.note(), None, card, user_name, persona, history)
+    build_with(lang, None, card, user_name, persona, history, &Extras::default())
 }
 
 /// [`build`] for a reply of the chat: the per-reply content also says how long the reply should
 /// be ([`length_note`] for an answer length of `length` tokens). The head and the history are
-/// the same as without it, so the cache holds.
-#[allow(clippy::too_many_arguments)]
-pub fn build_reply(lang: Language, card: &Card, user_name: &str, persona: &UserFigure, history: &[Turn], length: i64) -> Vec<ChatMsg> {
-    assemble(lang, lang.note(), length_note(lang, length).as_deref(), card, user_name, persona, history)
+/// the same as without it, so the cache holds. `extras`: what else stands there.
+pub fn build_reply(lang: Language, card: &Card, user_name: &str, persona: &UserFigure, history: &[Turn], length: i64, extras: &Extras) -> Vec<ChatMsg> {
+    build_with(lang, length_note(lang, length).as_deref(), card, user_name, persona, history, extras)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn assemble(
-    lang: Language,
-    language_note: Option<&str>,
-    length_note: Option<&str>,
-    card: &Card,
+fn build_with(lang: Language, length: Option<&str>, card: &Card, user_name: &str, persona: &UserFigure, history: &[Turn], extras: &Extras) -> Vec<ChatMsg> {
+    let tail = notes(lang.note(), length, card, user_name);
+    lay_out(head(lang, card, user_name, persona), history, &card.name, user_name, persona, extras, tail)
+}
+
+/// What the end of the last user message holds for one reply besides its instructions. Empty: the
+/// prompt is byte for byte the one of a chat without any of it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Extras {
+    /// The text of the lorebook entries that were mentioned ([`crate::lore::text`]).
+    pub lore: String,
+    /// What the chat remembers.
+    pub memory: Memory,
+    /// Takes the place of the usual instructions, for a request that is no reply of a figure
+    /// ([`crate::memory::suggest_order`]).
+    pub order: Option<String>,
+}
+
+/// The message list a chat with one figure and a group ([`crate::group`]) share: the static
+/// `head`, the history, and the per-reply content at the end of the last user message (layout B):
+/// summary, facts, lorebook entries, the user's figure if it comes with every reply, the
+/// director's note, and last the instructions (`tail`, or the order in `extras`).
+/// `char_name` stands for `{{char}}` in the memory and the user's figure.
+pub(crate) fn lay_out(
+    head: String,
+    history: &[Turn],
+    char_name: &str,
     user_name: &str,
     persona: &UserFigure,
-    history: &[Turn],
+    extras: &Extras,
+    tail: String,
 ) -> Vec<ChatMsg> {
-    let mut msgs = vec![ChatMsg { role: "system", content: head(lang, card, user_name, persona) }];
+    let mut msgs = vec![ChatMsg { role: "system", content: head }];
     if history.first().is_some_and(|t| t.role == Role::Assistant) {
         msgs.push(ChatMsg { role: "user", content: OPENER.into() });
     }
@@ -344,16 +366,26 @@ fn assemble(
             _ => msgs.push(ChatMsg { role, content: t.content.clone() }),
         }
     }
-    // Per-reply content goes to the end of the last user message (layout B).
-    let figure = persona.every_turn.then(|| persona.block(user_name, |t| resolve(t, &card.name, user_name))).flatten();
-    let tail = notes(language_note, length_note, card, user_name);
-    if let Some(last) = msgs.last_mut().filter(|m| m.role == "user") {
-        if let Some(figure) = figure {
-            last.content.push_str(&format!("\n\n[{figure}]"));
-        }
-        if !tail.is_empty() {
-            last.content.push_str(&format!("\n\n[Anweisung für diese Antwort: {tail}]"));
-        }
+    // An order needs a user message to stand in, also when the figure wrote last.
+    if extras.order.is_some() && msgs.last().is_none_or(|m| m.role != "user") {
+        msgs.push(ChatMsg { role: "user", content: crate::memory::PAUSE.into() });
+    }
+    let Some(last) = msgs.last_mut().filter(|m| m.role == "user") else { return msgs };
+    let mut parts = extras.memory.past(char_name, user_name);
+    if !extras.lore.is_empty() {
+        parts.push(format!("[Weltwissen (Hintergrund für diese Antwort, nicht wörtlich wiedergeben):\n{}]", extras.lore));
+    }
+    if persona.every_turn {
+        parts.extend(persona.block(user_name, |t| resolve(t, char_name, user_name)).map(|b| format!("[{b}]")));
+    }
+    parts.extend(extras.memory.direction(char_name, user_name));
+    let tail = extras.order.clone().unwrap_or(tail);
+    if !tail.is_empty() {
+        parts.push(format!("[Anweisung für diese Antwort: {tail}]"));
+    }
+    for part in parts {
+        last.content.push_str("\n\n");
+        last.content.push_str(&part);
     }
     msgs
 }
@@ -370,10 +402,10 @@ pub const TURN_OVERHEAD: usize = 8;
 
 /// The history without any turn, for measuring what every prompt of a chat costs besides its
 /// turns: the head, the opener with an empty turn of the character, and an empty user turn that
-/// carries the per-reply content (with the length note of [`build_reply`]).
-pub fn frame(lang: Language, card: &Card, user_name: &str, persona: &UserFigure, length: i64) -> Vec<ChatMsg> {
+/// carries the per-reply content (with the length note of [`build_reply`] and `extras`).
+pub fn frame(lang: Language, card: &Card, user_name: &str, persona: &UserFigure, length: i64, extras: &Extras) -> Vec<ChatMsg> {
     let empty = [Turn { role: Role::Assistant, content: String::new() }, Turn { role: Role::User, content: String::new() }];
-    build_reply(lang, card, user_name, persona, &empty, length)
+    build_reply(lang, card, user_name, persona, &empty, length, extras)
 }
 
 /// The part of a chat's history that goes into the prompt when all of it does not fit (layout B,
@@ -459,6 +491,25 @@ mod tests {
         UserFigure::default()
     }
 
+    fn lore(text: &str) -> Extras {
+        Extras { lore: text.into(), ..Extras::default() }
+    }
+
+    /// Everything a reply can carry, in its fixed order, in front of the instructions.
+    #[test]
+    fn the_per_reply_content_keeps_its_order() {
+        let figure = UserFigure { every_turn: true, ..UserFigure::plain("Reist mit {{char}}.") };
+        let memory = Memory { summary: "{{char}} traf {{user}}.".into(), facts: vec!["Der Hund heißt Pixel.".into()], note: "Es stürmt.".into() };
+        let extras = Extras { lore: "Die Lampe ist alt.".into(), memory, order: None };
+        let last = build_reply(Language::De, &card(), "Bea", &figure, &[turn(Role::User, "Na?")], 150, &extras).pop().unwrap().content;
+        let at = |part: &str| last.find(part).unwrap_or_else(|| panic!("{part} fehlt in {last}"));
+        let order = ["Na?", "[Was bisher geschah: Mara traf Bea.]", "[Gemerkte Fakten:", "[Weltwissen", "[# Nutzerfigur: Bea", "[Regie-Notiz: Es stürmt.]", "[Anweisung für diese Antwort: Mara stays calm."].map(at);
+        assert!(order.is_sorted(), "{last}");
+        let ordered = Extras { order: Some("Schlag etwas vor.".into()), ..extras };
+        let last = build_reply(Language::De, &card(), "Bea", &figure, &[turn(Role::User, "Na?")], 150, &ordered).pop().unwrap().content;
+        assert!(last.ends_with("[Regie-Notiz: Es stürmt.]\n\n[Anweisung für diese Antwort: Schlag etwas vor.]"), "{last}");
+    }
+
     /// Golden texts of the priority sentence (`Priority::Persona` / `Priority::Card`).
     fn persona_first(user: &str) -> String {
         format!("Vorrang: Beschreibt die Figurenkarte {user} anders, gelten für Name, Aussehen, Persönlichkeit und Sprechweise die Angaben hier; Rolle, Beziehung und Lage in der Geschichte kommen aus der Karte.")
@@ -507,7 +558,7 @@ mod tests {
         for empty in ["", "  \n "] {
             let plain = head(Language::De, &card(), "Lukas", &UserFigure::plain(empty));
             assert!(!plain.contains("Nutzerfigur"));
-            assert!(plain.ends_with(&format!("Mara: Hm.")), "no block, no blank lines: {plain}");
+            assert!(plain.ends_with("Mara: Hm."), "no block, no blank lines: {plain}");
         }
     }
 
@@ -807,7 +858,7 @@ mod tests {
     /// The frame is the head plus empty turns: the opener, the per-reply content, nothing else.
     #[test]
     fn the_frame_holds_the_head_and_the_tail() {
-        let f = frame(Language::En, &card(), "Lukas", &none(), 150);
+        let f = frame(Language::En, &card(), "Lukas", &none(), 150, &Extras::default());
         let got: Vec<(&str, &str)> = f[1..].iter().map(|m| (m.role, m.content.as_str())).collect();
         assert_eq!(f[0].content, head(Language::En, &card(), "Lukas", &none()));
         let length = length_note(Language::En, 150).unwrap();
@@ -841,9 +892,9 @@ mod tests {
     #[test]
     fn the_length_note_sits_at_the_end_of_the_last_user_message() {
         let mut history = vec![turn(Role::Assistant, "Hi."), turn(Role::User, "Eins.")];
-        let first = build_reply(Language::De, &card(), "Lukas", &none(), &history, 150);
+        let first = build_reply(Language::De, &card(), "Lukas", &none(), &history, 150, &Extras::default());
         history.extend([turn(Role::Assistant, "Hm."), turn(Role::User, "Zwei.")]);
-        let second = build_reply(Language::De, &card(), "Lukas", &none(), &history, 150);
+        let second = build_reply(Language::De, &card(), "Lukas", &none(), &history, 150, &Extras::default());
         let note = length_note(Language::De, 150).unwrap();
         assert_eq!(first[0].content, second[0].content, "the head is the same in every turn");
         assert_eq!(first[0].content, head(Language::De, &card(), "Lukas", &none()));
@@ -855,11 +906,30 @@ mod tests {
         assert_eq!(plain[..plain.len() - 1], second[..second.len() - 1]);
         assert_eq!(plain.last().unwrap().content, format!("Zwei.\n\n[Anweisung für diese Antwort: Mara stays calm.]"));
         // Order with every note: card, language, then reply length.
-        let en = build_reply(Language::En, &card(), "Lukas", &none(), &history, 400);
+        let en = build_reply(Language::En, &card(), "Lukas", &none(), &history, 400, &Extras::default());
         let en_note = length_note(Language::En, 400).unwrap();
         assert!(en.last().unwrap().content.ends_with(&format!("[Anweisung für diese Antwort: Mara stays calm.\nReply in English.\n{en_note}]")));
         // A length that is only an upper bound adds nothing.
-        assert_eq!(build_reply(Language::De, &card(), "Lukas", &none(), &history, 4096), plain);
+        assert_eq!(build_reply(Language::De, &card(), "Lukas", &none(), &history, 4096, &Extras::default()), plain);
+    }
+
+    /// Lore is per-reply content (layout B): it only adds a block after the newest message, before
+    /// the instructions. Without lore every message is the same byte for byte.
+    #[test]
+    fn lore_sits_in_the_tail_and_nowhere_else() {
+        let history = [turn(Role::Assistant, "Hi."), turn(Role::User, "Eins."), turn(Role::Assistant, "Hm."), turn(Role::User, "Zwei.")];
+        let without = build_reply(Language::De, &card(), "Lukas", &none(), &history, 150, &Extras::default());
+        let with = build_reply(Language::De, &card(), "Lukas", &none(), &history, 150, &lore("Die Lampe ist alt.\n\nDas Meer ist kalt."));
+        assert_eq!(with[..with.len() - 1], without[..without.len() - 1]);
+        let note = length_note(Language::De, 150).unwrap();
+        let instruction = format!("\n\n[Anweisung für diese Antwort: Mara stays calm.\n{note}]");
+        assert_eq!(without.last().unwrap().content, format!("Zwei.{instruction}"), "exactly the prompt without the feature");
+        assert_eq!(
+            with.last().unwrap().content,
+            format!("Zwei.\n\n[Weltwissen (Hintergrund für diese Antwort, nicht wörtlich wiedergeben):\nDie Lampe ist alt.\n\nDas Meer ist kalt.]{instruction}")
+        );
+        let f = frame(Language::De, &card(), "Lukas", &none(), 150, &lore("Die Lampe ist alt."));
+        assert!(f.last().unwrap().content.contains("Die Lampe ist alt."), "counted with the fixed part");
     }
 
     #[test]

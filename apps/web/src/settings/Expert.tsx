@@ -6,7 +6,7 @@
 // start options of the active profile restart the model. Below: the model server's port, the model
 // folders, the PC scan and the engines.
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ApiError, ctxShort, engineName, errorText, gb, num, postJson, type Engine, type EngineInfo, type Estimate, type LocalModel, type MemoryFit as Fit, type Profile, type Sampler } from "../api";
 import { t, texts } from "../i18n";
 import { rich } from "../i18n/rich";
@@ -127,6 +127,16 @@ const formOf = (p: Profile): Form => ({
   engineId: p.engine_id,
 });
 
+/** After a save: what was typed while it ran stays, everything else shows what was saved. */
+function keepTyped(now: Form, sent: Form, next: Form): Form {
+  const pick = <T extends object>(n: T, s: T, x: T): T => {
+    const out = { ...x };
+    for (const k of Object.keys(n) as (keyof T)[]) if (n[k] !== s[k]) out[k] = n[k];
+    return out;
+  };
+  return { ...pick(now, sent, next), text: pick(now.text, sent.text, next.text), load: pick(now.load, sent.load, next.load) };
+}
+
 /** What the editor shows of a profile; another name or the measurement does not touch a draft. */
 const shown = (p: Profile) => JSON.stringify([p.sampler, p.reasoning, p.load_args, p.model_file, p.engine_id]);
 
@@ -179,9 +189,13 @@ function Editor({ p, profiles, engine, engines, models, progress, onChoose, onDi
   }, [dirty, onDirty]);
 
   // Saved elsewhere (another device, the benchmark, a switch): follow, unless something here waits.
+  // Right after a save here the list still holds the old profile (`seen`): that is no news.
+  const seen = useRef(shown(p));
   useEffect(() => {
-    if (shown(p) === shown(saved)) return;
+    if (shown(p) === shown(saved)) seen.current = shown(p);
+    if (shown(p) === seen.current) return;
     if (!dirty) {
+      seen.current = shown(p);
       setSaved(p);
       setForm(formOf(p));
     }
@@ -189,7 +203,7 @@ function Editor({ p, profiles, engine, engines, models, progress, onChoose, onDi
 
   const put = <K extends keyof Form>(key: K, value: Form[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
-    setState("idle");
+    setState((s) => (s === "saving" ? s : "idle"));
     setError("");
   };
   const setText = (key: keyof Sampler, v: string) => put("text", { ...form.text, [key]: v });
@@ -221,8 +235,9 @@ function Editor({ p, profiles, engine, engines, models, progress, onChoose, onDi
     if (form.engineId !== start.engineId) body.engine_id = form.engineId;
     try {
       const next = await postJson<Profile>(`/models/profiles/${p.id}`, body, "PUT");
+      seen.current = shown(p);
       setSaved(next);
-      setForm(formOf(next));
+      setForm((f) => keepTyped(f, form, formOf(next)));
       setState("saved");
       await onSaved();
     } catch (err) {

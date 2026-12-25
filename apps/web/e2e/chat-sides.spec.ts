@@ -13,7 +13,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { api, charId, deleteChat, newChat } from "./api";
 import { dataDir, fillChat } from "./db";
-import { expect, isPhone, test } from "./fixtures";
+import { expect, isPhone, openLook as openPanelLook, test } from "./fixtures";
 
 const ILSE = "Kapitän Ilse Brandt";
 const shotsDir = process.env.RP_E2E_SHOTS ?? "";
@@ -49,10 +49,9 @@ const chatLook = (id: number) => api<{ look: Record<string, unknown> }>("GET", `
 const root = (page: Page) => page.locator(".chat-main.chat");
 const tab = (page: Page) => page.getByLabel("Darstellung aller Chats");
 const sample = (page: Page) => page.getByRole("region", { name: "Vorschau" });
-const panel = (page: Page) => page.getByRole("dialog", { name: "Aussehen dieses Chats" });
+const panel = (page: Page) => page.getByRole("dialog", { name: "Zu diesem Chat" });
 async function openLook(page: Page) {
-  if (isPhone(page)) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.getByRole("button", { name: "Aussehen dieses Chats" }).click();
+  await openPanelLook(page);
   await expect(panel(page)).toBeVisible();
 }
 const color = (at: Locator) => at.evaluate((el) => getComputedStyle(el).color);
@@ -256,12 +255,12 @@ test("Einstellungen › Chat: Gruppen, Absatzabstand, Bilder an den Nachrichten,
 
   if (!isPhone(page)) {
     await page.keyboard.press("Control+k");
-    await page.getByRole("combobox").fill("farbe rede");
+    await page.getByRole("dialog").getByRole("combobox").fill("farbe rede");
     await page.getByRole("option", { name: /Farbe der Rede/ }).first().click();
     await expect(page).toHaveURL(/#\/settings\/chat$/);
     await expect(tab(page).getByRole("radiogroup", { name: "Farbe der Rede" })).toBeInViewport();
     await page.keyboard.press("Control+k");
-    await page.getByRole("combobox").fill("meine nachrichten rechts");
+    await page.getByRole("dialog").getByRole("combobox").fill("meine nachrichten rechts");
     await page.getByRole("option", { name: /Meine Nachrichten rechts, ihre links/ }).first().click();
     await expect(tab(page).getByRole("radiogroup", { name: "Anordnung" })).toBeInViewport();
   }
@@ -337,13 +336,19 @@ test.describe("Tablet 1024x1366", () => {
     await settled(page);
     // Every action under the last reply is a full finger's width, the two new ones included.
     const last = page.getByRole("article").last();
-    for (const name of ["Neu generieren", "Weiter schreiben", "Text kopieren", "Nachricht bearbeiten", "Bis hier zurückspulen", "Ab hier abzweigen"]) {
+    for (const name of ["Neu generieren", "Weiter schreiben", "Text kopieren", "Nachricht bearbeiten", "Mehr zu dieser Nachricht"]) {
       const b = (await last.getByRole("button", { name }).boundingBox())!;
       expect(Math.min(b.width, b.height), name).toBeGreaterThanOrEqual(48);
     }
+    await last.getByRole("button", { name: "Mehr zu dieser Nachricht" }).click();
+    for (const name of ["Bis hier zurückspulen", "Ab hier abzweigen"]) {
+      // The menu grows a little while it opens: measured once it has.
+      await expect.poll(async () => { const b = (await page.getByRole("menuitem", { name }).boundingBox())!; return Math.min(b.width, b.height); }, { message: name }).toBeGreaterThanOrEqual(48);
+    }
+    await page.keyboard.press("Escape");
     await shot(page, "tablet-messenger", info.project.name);
     // "Aussehen" on a tablet: the arrangement tiles and the ink swatches are finger-sized too.
-    await page.getByRole("button", { name: "Aussehen dieses Chats" }).click();
+    await openPanelLook(page);
     const blue = panel(page).getByRole("radiogroup", { name: "Farbe der Rede" }).getByRole("radio", { name: "Blau" });
     await blue.scrollIntoViewIfNeeded();
     await expect(blue).toHaveAttribute("aria-checked", "true");

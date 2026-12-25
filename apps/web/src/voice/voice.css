@@ -1,0 +1,36 @@
+/* Reading aloud ("Vorlesen"): the mark of the sentence being said, the small bar in the chat, the fields. */
+
+/* Only a tint behind the words: painted by the browser, so nothing moves. */
+::highlight(vo-now) { background-color: color-mix(in srgb, var(--text) 15%, transparent); }
+
+.msg-actions .icon-btn.vo-on { color: var(--text); }
+/* The row stays in view while its message is read. */
+.msg-actions:has(.vo-on) { opacity: 1; }
+
+.vo-bar { position: absolute; top: 12px; right: 16px; z-index: 5; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 24px); min-height: 42px; padding: 4px 5px 4px 18px; border-radius: 999px; background: var(--active); color: var(--text); font-size: 13px; box-shadow: var(--float-shadow); animation: fade-in .16s var(--ease-out); }
+.vo-bar span { margin-right: 8px; white-space: nowrap; }
+.vo-bar .icon-btn { color: var(--text); }
+.vo-bar .icon-btn:hover { background: var(--field-line); }
+
+.vo-fields { display: grid; gap: 20px; min-width: 0; }
+.vo-fields select.input { width: 100%; font-family: var(--font); min-width: 0; text-overflow: ellipsis; }
+.vo-panel .help .link { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.vo-who { display: flex; flex-wrap: wrap; gap: 6px; }
+.vo-who button { min-height: 38px; max-width: 100%; padding: 0 14px; border-radius: 999px; background: var(--raised); color: var(--muted); font: 500 13.5px/1.2 var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vo-who button:hover { color: var(--text); }
+.vo-who button[aria-pressed="true"] { background: var(--active); color: var(--text); box-shadow: inset 0 0 0 1px var(--focus-line); }
+@media (pointer: coarse), (max-width: 767px) { .vo-who button { min-height: 44px; } }
+.vo-none { display: grid; gap: 6px; }
+.vo-none b { font-weight: 500; }
+
+@media (max-width: 767px) {
+  .vo-bar .icon-btn { width: 44px; height: 44px; }
+  .vo-bar { right: 12px; padding-block: 2px; padding-left: 16px; }
+  /* The bar above holds the stop within reach; here a second button would break the row. */
+  .msg-actions .vo-stop { display: none; }
+  /* All three fit side by side on a narrow phone. */
+  .vo-seg.seg.cv-seg { display: flex; width: 100%; }
+  .vo-seg.seg.cv-seg button { flex: 1 1 auto; padding: 0 4px; }
+  .vo-fields .btn { min-height: 44px; }
+}
+html[data-form="tablet"] .vo-bar .icon-btn { width: var(--tb-touch); height: var(--tb-touch); }

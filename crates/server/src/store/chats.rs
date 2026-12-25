@@ -5,7 +5,7 @@ use rp_core::card::Card;
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 
-use super::{now, Character, Res, Store};
+use super::{now, BackdropOf, Character, Res, Store};
 
 /// The columns `ChatInfo` is read from, for `SELECT {CHAT} FROM chats ch`. The last one is the
 /// effective persona: the chat's own, else the active one (same fallback as
@@ -19,10 +19,11 @@ const CHAT: &str = "ch.id, ch.character_id, ch.created_at, ch.updated_at,
     COALESCE((SELECT p.id FROM personas p WHERE p.id = ch.persona_id),
              COALESCE((SELECT p.id FROM personas p
                        WHERE p.id = CAST((SELECT value FROM settings WHERE key = 'active_persona') AS INTEGER)),
-                      (SELECT MIN(id) FROM personas)))";
+                      (SELECT MIN(id) FROM personas))),
+    ch.group_mode";
 
 /// How many columns `CHAT` has.
-const CHAT_COLS: usize = 10;
+const CHAT_COLS: usize = 11;
 
 /// One chat as the overviews show it.
 #[derive(Debug, Clone, Serialize)]
@@ -42,6 +43,8 @@ pub struct ChatInfo {
     pub persona_id: Option<i64>,
     /// The persona this chat plays with right now (`persona_id`, else the active one).
     pub effective_persona_id: i64,
+    /// Who answers in a group chat (`auto`, `order`, `manual`); null = a chat with one figure.
+    pub group_mode: Option<String>,
 }
 
 impl ChatInfo {
@@ -57,6 +60,7 @@ impl ChatInfo {
             title: r.get(7)?,
             persona_id: r.get(8)?,
             effective_persona_id: r.get(9)?,
+            group_mode: r.get(10)?,
         })
     }
 }
@@ -72,11 +76,13 @@ pub struct Recent {
 }
 
 impl Store {
+    /// The newest chat with this character alone (groups have their own list).
     pub fn latest_chat(&self, character_id: i64) -> Res<Option<i64>> {
         Ok(self
             .conn
             .query_row(
-                "SELECT id FROM chats WHERE character_id = ?1 AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC LIMIT 1",
+                "SELECT id FROM chats WHERE character_id = ?1 AND group_mode IS NULL AND deleted_at IS NULL
+                 ORDER BY updated_at DESC, id DESC LIMIT 1",
                 params![character_id],
                 |r| r.get(0),
             )
@@ -215,20 +221,40 @@ impl Store {
     /// including `upto_id`. The original stays as it is.
     pub fn fork_chat(&mut self, chat_id: i64, upto_id: i64, title: &str) -> Res<i64> {
         let t = now();
-        let tx = self.conn.transaction()?;
+        let tx = self.conn.unchecked_transaction()?;
         tx.execute(
-            "INSERT INTO chats (character_id, created_at, updated_at, card_json, title, persona_id)
-             SELECT character_id, ?2, ?2, card_json, ?3, persona_id FROM chats WHERE id = ?1",
+            "INSERT INTO chats (character_id, created_at, updated_at, card_json, title, persona_id, lore_card, group_mode)
+             SELECT character_id, ?2, ?2, card_json, ?3, persona_id, lore_card, group_mode FROM chats WHERE id = ?1",
             params![chat_id, t, title],
         )?;
         let id = tx.last_insert_rowid();
         tx.execute(
-            "INSERT INTO messages (chat_id, role, content, timings, created_at, persona_id, swipes, swipe_id)
-             SELECT ?3, role, content, timings, created_at, persona_id, swipes, swipe_id FROM messages
+            "INSERT INTO messages (chat_id, role, content, timings, created_at, persona_id, swipes, swipe_id, character_id)
+             SELECT ?3, role, content, timings, created_at, persona_id, swipes, swipe_id, character_id FROM messages
              WHERE chat_id = ?1 AND id <= ?2 AND deleted_at IS NULL ORDER BY id",
             params![chat_id, upto_id, id],
         )?;
-        tx.commit()?;
+        tx.execute(
+            "INSERT INTO chat_members (chat_id, character_id, position, muted, name, removed)
+             SELECT ?2, character_id, position, muted, name, removed FROM chat_members WHERE chat_id = ?1",
+            params![chat_id, id],
+        )?;
+        super::memory::fork(&tx, chat_id, upto_id, id)?;
+        tx.execute(
+            "INSERT INTO chat_lorebooks (chat_id, lorebook_id, is_on) SELECT ?2, lorebook_id, is_on FROM chat_lorebooks WHERE chat_id = ?1",
+            [chat_id, id],
+        )?;
+        tx.execute(
+            "INSERT INTO chat_looks (chat_id, look, backdrop, bg_rev, bg_frame)
+             SELECT ?2, look, backdrop, bg_rev, bg_frame FROM chat_looks WHERE chat_id = ?1",
+            params![chat_id, id],
+        )?;
+        let (from, to) = (self.backdrop_path(BackdropOf::Chat(chat_id)), self.backdrop_path(BackdropOf::Chat(id)));
+        let copied = if from.exists() { std::fs::copy(&from, &to).map(|_| ()) } else { Ok(()) };
+        if let Err(e) = copied.map_err(Into::into).and_then(|()| Ok(tx.commit()?)) {
+            let _ = std::fs::remove_file(&to);
+            return Err(e);
+        }
         Ok(id)
     }
 

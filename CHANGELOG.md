@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- 🎉 New name: Lorelamp is now called Lampion, with a new icon. Your characters, chats, settings and paired phones stay as they are
+- 📝 Install: the installer replaces an installed Lorelamp and its shortcuts. If the app started with Windows before, it still does. The Android app updates in place
+- 🎉 Group chats: put several characters into one chat. They answer in turn, by themselves or when you tap them. You can mute, add, remove and reorder them at any time
+- 🎉 Lorebooks: collect facts about places, people and things. An entry goes to the character when one of its keywords comes up. Import from and export to SillyTavern, test a sentence, and switch books on per character, per chat or for every chat. A lorebook inside a character card works too
+- 🎉 Memory: when a chat gets too long for the model, Lampion writes a summary of the older part. You can edit it, add facts the character always knows, and give a stage direction that steers the next replies without showing up in the chat
+- 🎉 Suggestions: stuck for words? Ask for three ideas of what you could say or do next
+- 🎉 Read aloud: replies can be read with the voices of your Windows or phone, while they are still being written if you like. Each character can have its own voice, speed and pitch
+- 🎉 Statistics: messages, words, days played, your most played characters, times of day and the speed of your models
+- ⚡️ Chat: memory, lore, look and reading aloud share one panel with tabs instead of four buttons. "Remember", "Branch" and "Rewind" moved behind "…" on a message
+- ⚡️ Menu and start page: a clearer sidebar, group chats on the start page, and less clutter on small screens
+- 🐛 Text you typed is no longer lost when a message is refused, the connection drops or you switch chats
+- 🐛 Errors say what happened and what to do: the model's port is taken, no model is set up, the model does not start, the disk is full
+- 🐛 Restoring a deleted character brings its pictures back
+
 ## 0.2.0 — 20.11.2026
 
 - 📝 Beta: Lorelamp is still a beta. Please report what breaks as an issue

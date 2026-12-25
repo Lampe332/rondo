@@ -8,7 +8,7 @@ import { deflateSync } from "node:zlib";
 import type { Page } from "@playwright/test";
 import { api, charId, deleteChat, newChat } from "./api";
 import { dataDir, messageIds } from "./db";
-import { expect, isPhone, test } from "./fixtures";
+import { expect, isPhone, openLook as openPanelLook, test } from "./fixtures";
 
 type Frame = { rev: number; x: number; y: number; dim: number; blur: number };
 type ChatLook = { character_id: number; global: Record<string, unknown>; look: Record<string, unknown>; backdrop: { mode: string; own: Frame | null; character: Frame | null } };
@@ -81,14 +81,12 @@ async function shot(page: Page, name: string, project: string) {
 
 const root = (page: Page) => page.locator(".chat-main.chat");
 const prose = (page: Page) => page.getByRole("article", { name: "Nachricht der Figur" }).first().locator(".prose");
-const lookButton = (page: Page) => page.getByRole("button", { name: "Aussehen dieses Chats" });
-/** Opens "Aussehen". On a phone its button sits in the message field while nothing is typed there. */
+/** Opens the panel on "Aussehen". */
 async function openLook(page: Page) {
-  if (isPhone(page)) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await lookButton(page).click();
+  await openPanelLook(page);
   await expect(panel(page)).toBeVisible();
 }
-const panel = (page: Page) => page.getByRole("dialog", { name: "Aussehen dieses Chats" });
+const panel = (page: Page) => page.getByRole("dialog", { name: "Zu diesem Chat" });
 const sendButton = (page: Page) => page.getByRole("button", { name: "Senden" });
 const stopButton = (page: Page) => page.getByRole("button", { name: "Antwort stoppen" });
 const fontSize = (page: Page) => prose(page).evaluate((el) => getComputedStyle(el).fontSize);
@@ -156,7 +154,7 @@ test("Einstellungen › Chat: gilt für alle Chats, ist über Strg K zu finden u
   // Ctrl+K finds the setting and opens its place.
   if (!isPhone(page)) {
     await page.keyboard.press("Control+k");
-    await page.getByRole("combobox").fill("schriftgröße chat");
+    await page.getByRole("dialog").getByRole("combobox").fill("schriftgröße chat");
     await page.getByRole("option", { name: /Schriftgröße im Chat/ }).first().click();
     await expect(page).toHaveURL(/#\/settings\/chat$/);
     await expect(page.getByRole("slider", { name: "Schriftgröße" })).toBeVisible();

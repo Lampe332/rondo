@@ -1,13 +1,18 @@
 //! The hub: storage, single-flight generation against llama-server, broadcast of events to all
 //! connected devices.
 
+use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use futures_util::{FutureExt, StreamExt};
 use rp_core::card::Card;
+use rp_core::group::NameStrip;
 use rp_core::length::{SoftStop, Step};
-use rp_core::prompt::{self, ChatMsg, Cut, Language, Role, Turn, UserFigure};
+use rp_core::lore;
+use rp_core::memory::{self as remember, Memory};
+use rp_core::prompt::{self, ChatMsg, Cut, Extras, Language, Role, Turn, UserFigure};
 use rp_core::sampler::{Sampler, DEFAULT_N_PREDICT};
 use serde_json::{json, Value};
 use tokio::sync::{broadcast, Notify};
@@ -15,6 +20,14 @@ use tokio::sync::{broadcast, Notify};
 use crate::engine::idle::{self, Idle};
 use crate::logs::{Entry, Level, Logger};
 use crate::store::{self, Res, Store, Timings};
+
+mod group;
+mod memory;
+mod side;
+mod suggest;
+
+pub use memory::MemoryEdit;
+use side::Side;
 
 /// The one running generation (the model server works on one request at a time).
 struct Gen {
@@ -26,6 +39,19 @@ struct Gen {
     /// `notify_one` aborts it.
     cancel: Arc<Notify>,
     kind: Kind,
+    /// Who writes after this reply (group chats, `chat/group.rs`); emptied by a stop.
+    next: VecDeque<i64>,
+    /// When the text so far was last put into the database (`save_partial`).
+    saved: Instant,
+    /// The variant this reply already is in the database (`Kind::Variant` after its first save).
+    variant: Option<usize>,
+}
+
+impl Gen {
+    /// "Weiter schreiben" added something to the `base` bytes the reply had.
+    fn went_on(&self, base: usize) -> bool {
+        self.content.get(base..).is_some_and(|new| !new.trim().is_empty())
+    }
 }
 
 /// What a generation writes.
@@ -67,16 +93,23 @@ pub struct Hub {
     idle: Mutex<Idle>,
     /// One "minute" of the setting `idle_unload_min` (60 s; a test server shortens it).
     idle_minute: Duration,
+    /// `SAVE_EVERY` (tests: another time).
+    save_every: Duration,
     /// Wakes the model supervisor (set when this server manages the model server).
     waker: OnceLock<Box<dyn Fn() + Send + Sync>>,
     /// A benchmark runs: what the supervisor runs instead of the active profile. Begun and checked
     /// by `send` while `inner` is held (locked after it), so a reply and a benchmark never overlap.
     bench: Mutex<Option<BenchRun>>,
-    /// The model works outside any chat (the card builder writes a field): no reply, benchmark or
-    /// unload starts meanwhile, and only one such job runs at a time. Locked after `inner`.
-    side: Mutex<bool>,
+    /// The model works on something that is no reply (the card builder writes a field, the memory
+    /// of a chat, suggestions): only one such job runs at a time. All but the automatic summary
+    /// keep replies, benchmark and unload away meanwhile; that one gives way. Locked after `inner`.
+    side: Mutex<Side>,
+    /// How long a chat rests after a reply before its summary is written without being asked.
+    memory_quiet: Duration,
     /// How many tokens the model's tokenizer makes of a message's text (see `fit`).
     tokens: Mutex<TokenCache>,
+    /// Per chat: the lorebook entries in the prompt of its last reply (while the app runs).
+    lore_last: Mutex<HashMap<i64, Vec<lore::Hit>>>,
 }
 
 /// Token counts of message texts, for the model they were counted with: a long chat is not
@@ -115,16 +148,6 @@ fn exceeds_context(body: &str) -> bool {
     body.contains("exceed_context_size_error") || body.contains("exceeds the available context size")
 }
 
-/// The hold of a job outside any chat on the model server ([`Hub::side_begin`]); dropping it
-/// frees the model server again.
-pub struct SideJob(Arc<Hub>);
-
-impl Drop for SideJob {
-    fn drop(&mut self) {
-        *lock(&self.0.side) = false;
-    }
-}
-
 /// The benchmark's hold on the model server.
 #[derive(Debug, Clone)]
 pub struct BenchRun {
@@ -135,6 +158,14 @@ pub struct BenchRun {
 
 /// How long a message sent while the model loads waits for it.
 const LOAD_WAIT: Duration = Duration::from_secs(600);
+
+/// How long a message waits for the supervisor to notice that the model server is gone (it looks
+/// every few seconds) before it goes out anyway.
+const NOTICE_WAIT: Duration = Duration::from_secs(6);
+
+/// How often the text of a reply being written goes into the database: this much is lost at most
+/// when the app or the PC dies.
+const SAVE_EVERY: Duration = Duration::from_secs(3);
 
 /// The longest message (characters after trimming) that can be sent or stored by an edit: room
 /// for long roleplay posts, but no megabytes in the database, the search index, every device and
@@ -160,26 +191,77 @@ pub fn notice(code: &str) -> String {
 /// Everything a chat's prompt is built from, read when the message was sent.
 struct Source {
     lang: Language,
+    /// The figure that writes.
     card: Card,
+    /// A group chat: the cards of all members, in their order (then `turns` carry the names of
+    /// their writers).
+    group: Option<Vec<Card>>,
     /// The chat's persona: its name is `{{user}}`.
     user_name: String,
     figure: UserFigure,
     /// The whole history the reply follows (it ends with the user's message).
     turns: Vec<Turn>,
+    /// The message each turn is (a cue between two figures: the message before it).
+    ids: Vec<i64>,
+    /// What the chat remembers. Its summary goes into the prompt only when turns are left out.
+    memory: Memory,
+    /// Asks for suggestions instead of a reply (`remember::suggest_order`).
+    order: Option<String>,
     /// The answer length of the active profile in tokens (`Sampler::reply_length`).
     length: i64,
+    /// Lorebook entries that the end of the whole history brings in, in the order of the prompt.
+    lore: Vec<lore::Hit>,
 }
 
 impl Source {
-    /// The prompt with the part of the history that `cut` keeps.
-    fn build(&self, cut: Cut) -> Vec<ChatMsg> {
+    /// The prompt with the part of the history that `cut` keeps, with or without the summary.
+    /// `lore`: the text of the lorebook entries (`lore::text`).
+    fn build(&self, cut: Cut, summary: bool, lore: &str) -> Vec<ChatMsg> {
         let turns = if cut == Cut::NONE { self.turns.clone() } else { cut.apply(&self.turns) };
-        prompt::build_reply(self.lang, &self.card, &self.user_name, &self.figure, &turns, self.length)
+        let extras = Extras { order: self.order.clone(), ..self.extras(summary, lore) };
+        match &self.group {
+            None => prompt::build_reply(self.lang, &self.card, &self.user_name, &self.figure, &turns, self.length, &extras),
+            Some(cards) => rp_core::group::build_reply(self.lang, cards, &self.card, &self.user_name, &self.figure, &turns, self.length, &extras),
+        }
     }
 
-    /// The prompt without any history (`prompt::frame`).
-    fn frame(&self) -> Vec<ChatMsg> {
-        prompt::frame(self.lang, &self.card, &self.user_name, &self.figure, self.length)
+    /// The prompt of a reply without any history and without the summary (`prompt::frame`). Also
+    /// for suggestions, so that they leave out the same turns as a reply and find them cached.
+    fn frame(&self, lore: &str) -> Vec<ChatMsg> {
+        let extras = self.extras(false, lore);
+        match &self.group {
+            None => prompt::frame(self.lang, &self.card, &self.user_name, &self.figure, self.length, &extras),
+            Some(cards) => rp_core::group::frame(self.lang, cards, &self.card, &self.user_name, &self.figure, self.length, &extras),
+        }
+    }
+
+    /// What a reply carries at the end of the prompt, with or without the summary.
+    fn extras(&self, summary: bool, lore: &str) -> Extras {
+        let mut memory = self.memory.clone();
+        if !summary {
+            memory.summary.clear();
+        }
+        Extras { lore: lore.to_string(), memory, order: None }
+    }
+
+    /// Who plays: the figure, in a group the names of all members.
+    fn figures(&self) -> String {
+        match &self.group {
+            None => self.card.name.clone(),
+            Some(cards) => rp_core::group::listed(cards.iter().map(|c| c.name.as_str())),
+        }
+    }
+
+    /// The messages that `cut` leaves out, oldest first.
+    fn dropped(&self, cut: Cut) -> Vec<i64> {
+        let from = cut.from.clamp(1, self.ids.len().max(1));
+        let mut ids = self.ids.get(usize::from(cut.keep_first)..from).unwrap_or_default().to_vec();
+        ids.dedup();
+        if cut.keep_first {
+            // The cue after the first message goes without it.
+            ids.retain(|id| self.ids.first() != Some(id));
+        }
+        ids
     }
 }
 
@@ -187,6 +269,20 @@ impl Source {
 /// made of them.
 struct Fitted {
     rendered: String,
+    /// The lorebook entries in it.
+    lore: Vec<lore::Hit>,
+    /// The model file the model server says it runs.
+    model: Option<PathBuf>,
+    /// How many messages were left out, and the last of them.
+    dropped: usize,
+    dropped_upto: Option<i64>,
+}
+
+impl Fitted {
+    /// The whole history.
+    fn whole(rendered: String, lore: Vec<lore::Hit>, model: Option<PathBuf>) -> Self {
+        Fitted { rendered, lore, model, dropped: 0, dropped_upto: None }
+    }
 }
 
 struct Prepared {
@@ -196,6 +292,13 @@ struct Prepared {
     /// The text the message starts with (`Kind::Continue`: what it holds already). It follows the
     /// prompt as the open turn of the character, so the model goes on from its last word.
     start: String,
+    /// What follows the rendered prompt: `start`; in a group chat with the writer's name in front,
+    /// as the reply later stands in the history.
+    lead: String,
+    /// The writer's name, taken off the start of a new reply if the model repeats it (groups).
+    strip: Option<String>,
+    /// Who writes after this reply (groups).
+    next: VecDeque<i64>,
     /// What the log says about the start (ids and sizes only).
     log: Value,
     character_id: i64,
@@ -207,6 +310,15 @@ struct Prepared {
     /// The context size the active profile asks for (`-c`), used when the model server does not
     /// say its own.
     ctx_hint: Option<u64>,
+    /// Tokens the model may write when this is no reply (suggestions).
+    writes: Option<i64>,
+}
+
+impl Prepared {
+    /// Only a reply is thought about first.
+    fn thinks(&self) -> bool {
+        self.reasoning && self.source.order.is_none()
+    }
 }
 
 impl Inner {
@@ -220,12 +332,15 @@ impl Inner {
         let source = self.source(chat_id, None)?.ok_or("chat vanished")?;
         let reply = self.store.add_message(chat_id, "assistant", "")?;
         let _ = tx.send(json!({ "type": "message", "chat_id": chat_id, "message": user_msg }).to_string());
-        let _ = tx.send(json!({ "type": "assistant_start", "chat_id": chat_id, "id": reply.id }).to_string());
+        let _ = tx.send(json!({ "type": "assistant_start", "chat_id": chat_id, "id": reply.id, "character_id": character.info.id, "waiting": [] }).to_string());
         Ok(Some(Prepared {
             chat_id,
             msg_id: reply.id,
             kind: Kind::Reply,
             start: String::new(),
+            lead: String::new(),
+            strip: None,
+            next: VecDeque::new(),
             log: json!({
                 "user_message_id": user_msg.id, "user_chars": text.chars().count(),
                 "reply_message_id": reply.id, "history_turns": source.turns.len(),
@@ -236,6 +351,7 @@ impl Inner {
             sampler,
             reasoning,
             ctx_hint,
+            writes: None,
         }))
     }
 
@@ -252,6 +368,9 @@ impl Inner {
         let chat_id = self.store.message_chat(msg_id).map_err(storage_err)?.ok_or("message_missing")?;
         let messages = self.store.messages(chat_id).map_err(storage_err)?;
         let Some((last, before)) = messages.split_last().filter(|(last, _)| last.id == msg_id) else { return Err("not_last") };
+        if let Some(group) = self.store.group(chat_id).map_err(storage_err)? {
+            return self.prepare_last_of_group(chat_id, &group, last, again).map(|p| (chat_id, p));
+        }
         if last.role != "assistant" || before.last().is_none_or(|m| m.role != "user") {
             return Err("not_reply");
         }
@@ -265,6 +384,9 @@ impl Inner {
             msg_id,
             kind,
             log: json!({ "mode": kind.mode(), "reply_message_id": msg_id, "start_chars": start.chars().count(), "history_turns": source.turns.len() }),
+            lead: start.clone(),
+            strip: None,
+            next: VecDeque::new(),
             start,
             character_id: character.info.id,
             stop: prompt::stop_strings(&source.user_name),
@@ -272,6 +394,7 @@ impl Inner {
             sampler,
             reasoning,
             ctx_hint,
+            writes: None,
         };
         Ok((chat_id, prepared))
     }
@@ -280,33 +403,60 @@ impl Inner {
     /// of the persona. None: no such chat.
     #[cfg(test)]
     fn prompt(&self, chat_id: i64, before: Option<i64>) -> Res<Option<(Vec<ChatMsg>, String)>> {
-        Ok(self.source(chat_id, before)?.map(|s| (s.build(Cut::NONE), s.user_name)))
+        Ok(self.source(chat_id, before)?.map(|s| (s.build(Cut::NONE, false, &lore::text(&s.lore)), s.user_name)))
     }
 
     /// What the prompt for the next reply in this chat is built from (`before`: for the reply that
     /// follows the messages before this one), as the chat's persona sees it (its name is
     /// `{{user}}`, its fields form the block in the head). None: no such chat.
+    ///
+    /// In a group it is the first member who writes next (`group_source` for the others).
     fn source(&self, chat_id: i64, before: Option<i64>) -> Res<Option<Source>> {
+        if let Some(group) = self.store.group(chat_id)? {
+            let Some(first) = group.members.first() else { return Ok(None) };
+            return self.group_source(chat_id, &group, first.character_id, before);
+        }
         let Some((character, _)) = self.store.chat_character_card(chat_id)? else { return Ok(None) };
         let persona = self.store.chat_persona(chat_id)?;
-        let turns: Vec<Turn> = self
+        let (ids, turns): (Vec<i64>, Vec<Turn>) = self
             .store
             .messages(chat_id)?
             .into_iter()
             .filter(|m| before.is_none_or(|id| m.id < id))
-            .map(|m| Turn { role: if m.role == "user" { Role::User } else { Role::Assistant }, content: m.content })
-            .collect();
+            .map(|m| (m.id, Turn { role: if m.role == "user" { Role::User } else { Role::Assistant }, content: m.content }))
+            .unzip();
+        // The same history always brings in the same entries: another variant and a reply that is
+        // written on see what the first one saw.
+        let books = self.store.chat_lore_books(chat_id)?;
+        let lore = if books.is_empty() {
+            vec![]
+        } else {
+            let texts: Vec<&str> = turns.iter().map(|t| t.content.as_str()).collect();
+            let hits = books.iter().flat_map(|(_, b)| b.select(&texts, |t| prompt::resolve(t, &character.card.name, &persona.name)));
+            lore::merge(hits.collect())
+        };
         // Card vs. persona about {{user}}: the character's override, else the persona's setting.
         let mut figure = persona.figure();
         figure.priority = character.info.user_priority.unwrap_or(persona.card_priority);
         Ok(Some(Source {
             lang: self.store.language()?,
             card: character.card,
+            group: None,
             user_name: persona.name,
             figure,
             turns,
+            ids,
+            memory: self.remembered(chat_id)?,
+            order: None,
             length: self.store.sampling()?.0.reply_length(),
+            lore,
         }))
+    }
+
+    /// What the chat remembers, as the prompt takes it.
+    fn remembered(&self, chat_id: i64) -> Res<Memory> {
+        let memory = self.store.memory(chat_id)?;
+        Ok(Memory { summary: memory.summary, facts: memory.facts.into_iter().map(|f| f.text).collect(), note: memory.note })
     }
 
     /// The model is writing in this chat right now.
@@ -330,6 +480,7 @@ impl Inner {
             "chat_id": chat_id,
             "chat": chat,
             "character": character.info,
+            "group": self.store.group(chat_id)?,
             "messages": messages,
             "busy": self.gen.is_some(),
             "generating": gen.map(|gen| gen.msg_id),
@@ -367,16 +518,25 @@ impl Hub {
             log,
             idle: Mutex::new(Idle::default()),
             idle_minute: Duration::from_secs(60),
+            save_every: SAVE_EVERY,
             waker: OnceLock::new(),
             bench: Mutex::new(None),
-            side: Mutex::new(false),
+            side: Mutex::default(),
+            memory_quiet: Duration::from_secs(2),
             tokens: Mutex::default(),
+            lore_last: Mutex::default(),
         }
     }
 
     /// One minute of the setting `idle_unload_min` lasts `minute` (tests: seconds).
     pub fn with_idle_minute(mut self, minute: Duration) -> Self {
         self.idle_minute = minute;
+        self
+    }
+
+    #[cfg(test)]
+    fn with_save_every(mut self, every: Duration) -> Self {
+        self.save_every = every;
         self
     }
 
@@ -396,12 +556,18 @@ impl Hub {
         lock(&self.idle).unloaded
     }
 
+    /// Someone waits for the model to come up (see `Idle::waking`).
+    pub fn waking(&self) -> bool {
+        lock(&self.idle).waking
+    }
+
     /// Unload the model now. Err("busy"): a reply is being written.
     pub fn unload(&self) -> Result<(), &'static str> {
         let g = lock(&self.inner);
-        if g.gen.is_some() || *lock(&self.side) {
+        if g.gen.is_some() || lock(&self.side).taken() {
             return Err("busy");
         }
+        lock(&self.side).displace_auto();
         lock(&self.idle).unload();
         drop(g);
         self.wake_engine();
@@ -427,7 +593,7 @@ impl Hub {
     /// without a reply being written, this unloads first.
     pub fn idle_check(&self, minutes: u32) -> bool {
         let g = lock(&self.inner);
-        let busy = g.gen.is_some() || *lock(&self.side);
+        let busy = g.gen.is_some() || lock(&self.side).working();
         let mut idle = lock(&self.idle);
         if idle.due(idle::limit(minutes, self.idle_minute), busy, Instant::now()) {
             idle.unload();
@@ -439,12 +605,37 @@ impl Hub {
     }
 
     /// A message sent while the model is on its way up waits until it answers (at most
-    /// `LOAD_WAIT`); if it does not come up, the request below fails as it would have anyway.
-    async fn wait_ready(&self) {
-        let deadline = Instant::now() + LOAD_WAIT;
-        while lock(&self.idle).waking && Instant::now() < deadline {
-            if self.engine_status().await == "ready" {
-                return;
+    /// `LOAD_WAIT`); if it does not come up, the request below fails as it would have anyway. A
+    /// server that just crashed counts as on its way up as soon as the supervisor noticed. Err: a
+    /// code why no model comes up (`Idle::blocked`).
+    async fn wait_ready(&self) -> Result<(), String> {
+        let begin = Instant::now();
+        loop {
+            let (waking, blocked) = {
+                let idle = lock(&self.idle);
+                (idle.waking, idle.blocked)
+            };
+            // Nothing goes to the program that holds the port instead of the model server.
+            if blocked == Some("port_busy") {
+                return Err("port_busy".to_string());
+            }
+            let managed = self.waker.get().is_some();
+            if !waking && blocked.is_none() && !managed {
+                return Ok(());
+            }
+            let status = self.engine_status().await;
+            if status == "ready" {
+                return Ok(());
+            }
+            if let Some(code) = blocked {
+                return Err(code.to_string());
+            }
+            let limit = if waking { LOAD_WAIT } else { NOTICE_WAIT };
+            if begin.elapsed() >= limit || (!waking && status != "offline") {
+                return Ok(());
+            }
+            if !waking {
+                self.wake_engine();
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
@@ -503,13 +694,14 @@ impl Hub {
     /// Err(`benchmark`): another one runs.
     pub fn bench_begin(&self, profile_id: i64) -> Result<(), &'static str> {
         let g = lock(&self.inner);
-        if g.gen.is_some() || *lock(&self.side) {
+        if g.gen.is_some() || lock(&self.side).taken() {
             return Err("busy");
         }
         let mut b = lock(&self.bench);
         if b.is_some() {
             return Err("benchmark");
         }
+        lock(&self.side).displace_auto();
         *b = Some(BenchRun { profile_id, spec: None });
         drop(b);
         drop(g);
@@ -536,24 +728,11 @@ impl Hub {
         lock(&self.bench).clone()
     }
 
-    /// The model is writing right now: a reply, or a job outside any chat.
+    /// The model is writing right now: a reply, or a job somebody waits for (not the automatic
+    /// summary, which gives way to everything).
     pub fn generating(&self) -> bool {
         let g = lock(&self.inner);
-        g.gen.is_some() || *lock(&self.side)
-    }
-
-    /// A job outside any chat takes the model server (one generation at a time, as a reply does).
-    /// Err(`busy`): a reply or another such job is being written; Err(`benchmark`): a benchmark
-    /// holds the model server.
-    pub fn side_begin(self: &Arc<Self>) -> Result<SideJob, &'static str> {
-        let g = lock(&self.inner);
-        self.free(&g)?;
-        let mut side = lock(&self.side);
-        if *side {
-            return Err("busy");
-        }
-        *side = true;
-        Ok(SideJob(self.clone()))
+        g.gen.is_some() || lock(&self.side).taken()
     }
 
     /// The model server changed (`starting`, `switching`, `ready`, `crashed`, `failed`, `foreign`,
@@ -598,6 +777,18 @@ impl Hub {
     /// Tell every device that characters, chats or settings changed.
     pub fn library_changed(&self) {
         let _ = self.tx.send(json!({ "type": "library" }).to_string());
+    }
+
+    /// Tell every device that lorebooks, or what a chat uses of them, changed.
+    pub fn lorebooks_changed(&self) {
+        let _ = self.tx.send(json!({ "type": "lorebooks" }).to_string());
+    }
+
+    /// The lorebook entries that were in the prompt of this chat's last reply. None: nothing was
+    /// written in it since the app started, so it is not known.
+    pub fn lore_last(&self, chat_id: i64) -> Option<Vec<Value>> {
+        let last = lock(&self.lore_last);
+        Some(last.get(&chat_id)?.iter().map(|h| json!({ "title": h.title, "book": h.book, "by": h.by })).collect())
     }
 
     /// The latest chat with a character, or a new one (`fresh`, or none exists yet) that opens
@@ -650,11 +841,17 @@ impl Hub {
         if g.writing_in(chat_id) {
             return Err("busy");
         }
+        lock(&self.side).leave_memory(Some(chat_id))?;
+        let before = self.memory_state(g, chat_id).map_err(storage_err)?;
         let out = f(&mut g.store).map_err(storage_err)?;
         if let Some(snapshot) = g.snapshot(chat_id).map_err(storage_err)? {
             let _ = self.tx.send(snapshot);
         }
         let _ = self.tx.send(json!({ "type": "library" }).to_string());
+        // A rewind may take the summary with it, its undo brings it back.
+        if self.memory_state(g, chat_id).map_err(storage_err)? != before {
+            self.send_memory(g, chat_id, None);
+        }
         Ok(out)
     }
 
@@ -744,6 +941,9 @@ impl Hub {
         let text = message_text(&text)?;
         let mut g = lock(&self.inner);
         self.free(&g)?;
+        if let Some(group) = g.store.group(chat_id).map_err(storage_err)? {
+            return self.send_to_group(g, chat_id, &group, text);
+        }
         let prepared = match g.prepare(chat_id, text, &self.tx) {
             Ok(Some(p)) => p,
             Ok(None) => return Err("chat_missing"),
@@ -789,7 +989,7 @@ impl Hub {
     /// The model server is free for a generation. Err(`busy`): the model writes (in any chat);
     /// Err(`benchmark`): it runs test settings and restarts often.
     fn free(&self, g: &Inner) -> Result<(), &'static str> {
-        if g.gen.is_some() || *lock(&self.side) {
+        if g.gen.is_some() || lock(&self.side).taken() {
             return Err("busy");
         }
         if lock(&self.bench).is_some() {
@@ -800,6 +1000,8 @@ impl Hub {
 
     /// Starts the prepared generation (the caller checked `free` under the same lock).
     fn start(self: &Arc<Self>, mut g: std::sync::MutexGuard<'_, Inner>, chat_id: i64, prepared: Prepared) {
+        // The user comes first: an automatic summary stops here and now.
+        lock(&self.side).reply_starts();
         let cancel = Arc::new(Notify::new());
         g.gen = Some(Gen {
             chat_id,
@@ -809,6 +1011,9 @@ impl Hub {
             content: prepared.start.clone(),
             cancel: cancel.clone(),
             kind: prepared.kind,
+            saved: Instant::now(),
+            variant: None,
+            next: prepared.next.clone(),
         });
         // An existing reply is written again or on: every device shows it as being written.
         if prepared.kind != Kind::Reply {
@@ -840,14 +1045,19 @@ impl Hub {
                 Ok((t, stopped)) => (t, stopped, None),
                 Err(e) => (None, true, Some(e)),
             };
-            this.finish(timings, stopped, error);
+            if this.finish(timings, stopped, error) {
+                this.auto_summary(chat_id).await;
+            }
         });
     }
 
     /// Persist the reply (or drop it if nothing was written) and tell everyone.
-    fn finish(&self, timings: Option<Timings>, stopped: bool, error: Option<String>) {
+    /// In a group chat the next figure in line starts under the same lock, so nothing gets in
+    /// between; a stop, an error or a reply that could not be stored ends the line.
+    /// Answers whether the chat rests now, without an error: time for its summary.
+    fn finish(self: &Arc<Self>, timings: Option<Timings>, stopped: bool, error: Option<String>) -> bool {
         let mut g = lock(&self.inner);
-        let Some(gen) = g.gen.take() else { return };
+        let Some(gen) = g.gen.take() else { return false };
         lock(&self.idle).reply_done(Instant::now());
         let content = gen.content.trim();
         // `kept`: the chat holds new text of the model now.
@@ -856,8 +1066,8 @@ impl Hub {
             Kind::Reply => (g.store.finish_message(gen.msg_id, content, timings.as_ref()), true),
             // Nothing written (no model, stopped at once): the reply stays as it was.
             Kind::Variant if content.is_empty() => (Ok(()), false),
-            Kind::Variant => (g.store.add_variant(gen.msg_id, content, timings.as_ref()).map(|_| ()), true),
-            Kind::Continue { base } if content.len() <= base => (Ok(()), false),
+            Kind::Variant => (g.store.save_variant(gen.msg_id, gen.variant, content, timings.as_ref()).map(|_| ()), true),
+            Kind::Continue { base } if !gen.went_on(base) => (Ok(()), false),
             Kind::Continue { .. } => (g.store.continue_message(gen.msg_id, content, timings.as_ref()), true),
         };
         if let Err(e) = &stored {
@@ -865,7 +1075,7 @@ impl Hub {
         }
         let mut data = json!({
             "reply_message_id": gen.msg_id, "reply_chars": content.chars().count(),
-            "ms": gen.started.elapsed().as_millis() as u64, "kept": kept, "mode": gen.kind.mode(),
+            "ms": gen.started.elapsed().as_millis() as u64, "kept": kept && stored.is_ok(), "mode": gen.kind.mode(),
         });
         if let Some(t) = &timings {
             data["tokens"] = json!(t.predicted);
@@ -875,7 +1085,12 @@ impl Hub {
         }
         if let Err(e) = &stored {
             data["storage_error"] = json!(e.to_string());
+            data["model_error"] = json!(error);
         }
+        // Not stored (disk full, …): the chat does not hold this text, and everyone hears it.
+        let kept = kept && stored.is_ok();
+        let error = if stored.is_err() { Some("storage".to_string()) } else { error };
+        let next = if stopped || error.is_some() { VecDeque::new() } else { gen.next };
         let (level, message) = match (&error, stopped) {
             (Some(e), _) => (Level::Error, format!("generation failed: {e}")),
             (None, true) => (Level::Info, "generation stopped by the user".to_string()),
@@ -885,8 +1100,8 @@ impl Hub {
         let _ = self.tx.send(
             json!({
                 "type": "done", "chat_id": gen.chat_id, "id": gen.msg_id, "content": content,
-                "removed": gen.kind == Kind::Reply && !kept, "stopped": stopped, "timings": timings, "error": error,
-                "mode": gen.kind.mode(), "kept": kept,
+                "removed": gen.kind == Kind::Reply && content.is_empty(), "stopped": stopped, "timings": timings, "error": error,
+                "mode": gen.kind.mode(), "kept": kept, "queued": next.len(),
             })
             .to_string(),
         );
@@ -900,6 +1115,10 @@ impl Hub {
             }
             let _ = self.tx.send(json!({ "type": "library" }).to_string());
         }
+        if next.is_empty() {
+            return error.is_none();
+        }
+        !self.speak_next(g, gen.chat_id, next)
     }
 
     /// Deletes a chat (undo: `restore_chat`). Err("busy"): the model is writing in it right now.
@@ -909,6 +1128,7 @@ impl Hub {
             self.log.write(Entry::new(Level::Warn, "chat", "message", "chat delete refused: busy").chat(chat_id));
             return Err("busy");
         }
+        lock(&self.side).leave_memory(Some(chat_id))?;
         Ok(g.store.set_chat_deleted(chat_id, true))
     }
 
@@ -922,18 +1142,27 @@ impl Hub {
         if g.gen.is_some() {
             return Err("busy");
         }
+        lock(&self.side).leave_memory(None)?;
         let held = crate::backup::hold();
         crate::backup::check(src, store::schema_target())?;
         let (safety, _) = g.store.backup_before_restore(&held, src).map_err(storage_err)?;
         g.store.restore_from(src).map_err(storage_err)?;
+        lock(&self.lore_last).clear();
         Ok(safety)
     }
 
     pub fn stop(&self) {
-        if let Some(gen) = &lock(&self.inner).gen {
+        if let Some(gen) = &mut lock(&self.inner).gen {
+            gen.next.clear();
             self.log.write(Entry::new(Level::Info, "chat", "generate", "stop requested").chat(gen.chat_id));
             gen.cancel.notify_one();
         }
+    }
+
+    /// The app closes: end the reply being written and store what it has, before this returns.
+    pub fn stop_and_save(self: &Arc<Self>) {
+        self.stop();
+        self.finish(None, true, None);
     }
 
     fn append_token(&self, text: &str) {
@@ -943,6 +1172,10 @@ impl Hub {
             let _ = self
                 .tx
                 .send(json!({ "type": "token", "chat_id": gen.chat_id, "id": gen.msg_id, "text": text }).to_string());
+            if gen.saved.elapsed() >= self.save_every {
+                gen.saved = Instant::now();
+                g.save_partial();
+            }
         }
     }
 
@@ -1036,21 +1269,38 @@ impl Hub {
     /// server reads it from its cache. Err(`context_full`): not even the head and the newest
     /// message fit. The context comes from the model server (`/props`), else from the profile's
     /// `-c`; unknown, the prompt goes as it is.
+    ///
+    /// Once turns are left out, the chat's summary comes in. It takes the same room whatever its
+    /// length (`SUMMARY_TOKENS`), so a rewritten one does not move the cut. Where it would push
+    /// out the newest message, it stays out itself.
     async fn fit(&self, p: &Prepared) -> Result<Fitted, String> {
-        let msgs = p.source.build(Cut::NONE);
-        let rendered = self.render(&msgs, p.reasoning).await?;
         let props = self.props().await;
         let (model, ctx, _) = props.as_ref().map(crate::engine::model::from_props).unwrap_or_default();
-        let Some(n_ctx) = ctx.or(p.ctx_hint) else { return Ok(Fitted { rendered }) };
-        let budget = prompt_budget(n_ctx, p.sampler.n_predict, p.reasoning);
+        // The size of the context and how much of it the prompt of a reply may take.
+        let plan = ctx.or(p.ctx_hint).map(|n_ctx| (n_ctx, prompt_budget(n_ctx, p.sampler.n_predict, p.reasoning)));
+        // Lorebooks get at most a quarter of the prompt, so several of them leave room for the
+        // card and the story in a small context.
+        let lore = match plan {
+            Some((_, budget)) => lore::within(p.source.lore.clone(), budget / 4),
+            None => p.source.lore.clone(),
+        };
+        let lore_text = lore::text(&lore);
+        let rendered = self.render(&p.source.build(Cut::NONE, false, &lore_text), p.thinks()).await?;
+        let Some((n_ctx, budget)) = plan else { return Ok(Fitted::whole(rendered, lore, model)) };
+        // Suggestions are planned like a reply, but need room for their own length.
+        let limit = p.writes.map_or(budget, |n| {
+            let n_ctx = usize::try_from(n_ctx).unwrap_or(usize::MAX);
+            n_ctx.saturating_sub(usize::try_from(n).unwrap_or(0).min(n_ctx / 2) + CONTEXT_MARGIN)
+        });
         // Every token stands for at least one byte of text: fewer bytes than the budget fit.
-        if rendered.len() + p.start.len() <= budget {
-            return Ok(Fitted { rendered });
+        if rendered.len() + p.lead.len() <= budget.min(limit) {
+            return Ok(Fitted::whole(rendered, lore, model));
         }
-        let model = model.map(|m| m.display().to_string()).unwrap_or_default();
+        let file = model;
+        let model = file.as_ref().map(|m| m.display().to_string()).unwrap_or_default();
         let mut exact = true;
-        let start = if p.start.is_empty() { 0 } else { self.count(&p.start, &mut exact).await };
-        let frame = self.render(&p.source.frame(), p.reasoning).await?;
+        let start = if p.lead.is_empty() { 0 } else { self.count(&p.lead, &mut exact).await };
+        let frame = self.render(&p.source.frame(&lore_text), p.thinks()).await?;
         let fixed = self.count(&frame, &mut exact).await + start;
         // `newest`: what the newest message costs (None: the head alone is too big).
         let full = |newest: Option<usize>, exact: bool| {
@@ -1066,40 +1316,62 @@ impl Hub {
         }
         let sizes: Vec<usize> = self.count_turns(&model, &p.source.turns, &mut exact).await.into_iter().map(|n| n + prompt::TURN_OVERHEAD).collect();
         let mut room = budget - fixed;
+        let mut reserve = None;
+        if !p.source.memory.summary.is_empty() {
+            let written = self.count(&p.source.memory.summary, &mut exact).await + prompt::TURN_OVERHEAD;
+            reserve = Some(written.max(remember::SUMMARY_TOKENS.min(room / 4)));
+        }
+        let mut summary = false;
         // The cut is planned with counts per message; the prompt the template renders from it is
         // counted once more as a whole. Over the budget after all: plan with less room.
         for _ in 0..4 {
-            let Some(cut) = prompt::cut(&sizes, room) else { return full(sizes.last().copied(), exact) };
+            let mut cut = prompt::cut(&sizes, room);
+            if let (Some(tokens), false, true) = (reserve, summary, cut != Some(Cut::NONE)) {
+                summary = true;
+                room = room.saturating_sub(tokens);
+                cut = prompt::cut(&sizes, room);
+            }
+            if let (Some(tokens), true, None) = (reserve, summary, cut) {
+                (reserve, summary) = (None, false);
+                room += tokens;
+                cut = prompt::cut(&sizes, room);
+            }
+            let Some(cut) = cut else { return full(sizes.last().copied(), exact) };
             let rendered = if cut == Cut::NONE {
                 rendered.clone()
             } else {
-                let msgs = p.source.build(cut);
-                self.render(&msgs, p.reasoning).await?
+                let msgs = p.source.build(cut, summary, &lore_text);
+                self.render(&msgs, p.thinks()).await?
             };
             let total = self.count(&rendered, &mut exact).await + start;
-            if total <= budget {
+            if total <= limit {
+                let dropped = cut.dropped(p.source.turns.len());
                 if cut != Cut::NONE {
                     let turns = p.source.turns.len();
                     self.log.write(Entry::new(Level::Info, "chat", "generate", "history shortened to fit the context").chat(p.chat_id).data(json!({
-                        "n_ctx": n_ctx, "budget": budget, "prompt_tokens": total, "dropped_turns": cut.dropped(turns),
-                        "kept_turns": turns - cut.dropped(turns), "kept_first": cut.keep_first, "exact": exact,
+                        "n_ctx": n_ctx, "budget": budget, "prompt_tokens": total, "dropped_turns": dropped,
+                        "kept_turns": turns - dropped, "kept_first": cut.keep_first, "exact": exact, "summary": summary,
                     })));
                 }
-                return Ok(Fitted { rendered });
+                let gone = p.source.dropped(cut);
+                return Ok(Fitted { rendered, lore, model: file, dropped: gone.len(), dropped_upto: gone.last().copied() });
             }
-            room = room.saturating_sub(total - budget + prompt::TURN_OVERHEAD);
+            room = room.saturating_sub(total - limit + prompt::TURN_OVERHEAD);
         }
         full(sizes.last().copied(), exact)
     }
 
     /// Dropping this future (on stop) drops the upstream connection, which aborts llama-server's job.
     async fn generate(&self, p: &Prepared) -> Result<Option<Timings>, String> {
-        self.wait_ready().await;
-        let Fitted { rendered, .. } = self.fit(p).await?;
+        self.wait_ready().await?;
+        let fitted = self.fit(p).await?;
+        self.remember_dropped(p.chat_id, &fitted);
+        let Fitted { rendered, lore, model, .. } = fitted;
+        lock(&self.lore_last).insert(p.chat_id, lore);
         // A reply that is written on stays the open turn of the character: its text follows the
         // prompt it was written from, so the model goes on from its last word (and reads that
         // prompt from its cache).
-        let prompt = format!("{rendered}{}", p.start);
+        let prompt = format!("{rendered}{}", p.lead);
 
         // Sampler of the profile (temperature always set, n_predict as the hard cap: the answer
         // length itself, wider with reasoning), then what the app needs. Timings come with every
@@ -1135,39 +1407,85 @@ impl Hub {
         // knows what its text left open). A reasoning model writes its thinking into the same
         // stream, which must not be ended mid-way, so its reply only has the wider hard cap.
         let mut soft = (!p.reasoning).then(|| SoftStop::new(p.sampler.reply_length()).with_base(&p.start));
+        let mut strip = p.strip.as_deref().map(NameStrip::new);
         let mut stream = resp.bytes_stream();
         let mut lines = LineBuf::default();
-        let mut timings = None;
+        let mut timings: Option<Timings> = None;
         let mut tokens = 0u64;
-        'stream: while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|e| format!("stream error: {e}"))?;
-            for line in lines.push(&chunk) {
+        // The model server says itself that the reply is complete (`stop`), or our soft stop ends
+        // it; anything else is a reply cut off. What was written stays either way.
+        let mut ended = false;
+        let mut failed: Option<String> = None;
+        'stream: loop {
+            let (pieces, last) = match stream.next().await {
+                Some(Ok(chunk)) => (lines.push(&chunk), false),
+                Some(Err(e)) => {
+                    failed = Some(format!("stream error: {e}"));
+                    break;
+                }
+                // A last line without its line end.
+                None => (lines.push(b"\n"), true),
+            };
+            for line in pieces {
+                if let Some(e) = stream_error(&line) {
+                    ended = false;
+                    failed = Some(e);
+                    break 'stream;
+                }
                 let Some(v) = parse_sse_line(&line) else { continue };
                 let c = read_chunk(&v);
+                ended |= c.stop;
                 // Without per-token timings (an older model server) every piece counts as a token.
                 tokens = c.timings.as_ref().map_or(tokens + 1, |t| t.predicted.max(tokens));
                 if c.timings.is_some() {
                     timings = c.timings;
                 }
-                if c.content.is_empty() {
+                let content = match strip.as_mut() {
+                    Some(strip) => strip.push(&c.content),
+                    None => c.content,
+                };
+                if content.is_empty() {
                     continue;
                 }
-                match soft.as_mut().map(|s| s.push(&c.content, tokens)) {
-                    None => self.append_token(&c.content),
+                match soft.as_mut().map(|s| s.push(&content, tokens)) {
+                    None => self.append_token(&content),
                     Some(Step::Go(text)) => self.append_text(&text),
                     Some(Step::End(text)) => {
                         self.append_text(&text);
                         // Dropping the stream ends the model server's job.
                         soft = None;
+                        ended = true;
                         break 'stream;
                     }
                 }
             }
+            if last {
+                break;
+            }
         }
         // The stream ended (by itself or at the hard cap): the held back text is cut back to a
         // sentence end and closed, or all of it goes on if the reply stayed under 85 %.
+        // What was held back as a possible name first.
+        if let Some(text) = strip.as_mut().map(NameStrip::finish).filter(|t| !t.is_empty()) {
+            match soft.as_mut().map(|s| s.push(&text, tokens)) {
+                None => self.append_token(&text),
+                Some(Step::Go(text) | Step::End(text)) => self.append_text(&text),
+            }
+        }
         if let Some(s) = soft.as_mut() {
             self.append_text(&s.finish());
+        }
+        if !ended {
+            return Err(failed.unwrap_or_else(|| "stream ended early".to_string()));
+        }
+        // Which model wrote it, under the name the app shows for it (statistics).
+        if let (Some(t), Some(path)) = (timings.as_mut(), model) {
+            t.model = tokio::task::spawn_blocking(move || {
+                let gguf = crate::engine::model::gguf_cached(&path);
+                crate::engine::model::summarize(&path, gguf.as_deref()).name
+            })
+            .await
+            .unwrap_or_default();
         }
         Ok(timings)
     }
@@ -1204,6 +1522,20 @@ pub fn parse_sse_line(line: &str) -> Option<Value> {
     serde_json::from_str(data).ok()
 }
 
+/// An error inside the stream (`data: {"error":{…}}`, older builds `error: {…}`): the text for
+/// `done`, or the code for a prompt over the context.
+fn stream_error(line: &str) -> Option<String> {
+    let v: Value = match line.strip_prefix("error:") {
+        Some(e) => serde_json::from_str(e.trim()).unwrap_or_else(|_| json!({ "message": e.trim() })),
+        None => parse_sse_line(line)?.get("error").filter(|e| !e.is_null())?.clone(),
+    };
+    if exceeds_context(&json!({ "error": v }).to_string()) {
+        return Some(CONTEXT_FULL.to_string());
+    }
+    let message = v["message"].as_str().or(v.as_str()).map_or_else(|| v.to_string(), str::to_string);
+    Some(format!("model error: {message}"))
+}
+
 #[derive(Debug, PartialEq)]
 pub struct Chunk {
     pub content: String,
@@ -1218,11 +1550,32 @@ pub fn read_chunk(v: &Value) -> Chunk {
         processed: t["prompt_n"].as_u64().unwrap_or(0),
         cached: t["cache_n"].as_u64().unwrap_or(0),
         predicted: t["predicted_n"].as_u64().unwrap_or(0),
+        model: None,
     });
     Chunk {
         content: v["content"].as_str().unwrap_or("").to_string(),
         stop: v["stop"].as_bool().unwrap_or(false),
         timings,
+    }
+}
+
+impl Inner {
+    /// Puts the text written so far into the database, so a crash or a power cut costs seconds and
+    /// not the whole reply. A reply written again becomes a variant of its own: the earlier one
+    /// stays. If it fails, the next save (or the end of the reply) tries again.
+    fn save_partial(&mut self) {
+        let Inner { store, gen: Some(gen), .. } = self else { return };
+        let content = gen.content.trim();
+        let stored = match gen.kind {
+            _ if content.is_empty() => Ok(()),
+            Kind::Reply => store.finish_message(gen.msg_id, content, None),
+            Kind::Variant => store.save_variant(gen.msg_id, gen.variant, content, None).map(|at| gen.variant = at),
+            Kind::Continue { base } if !gen.went_on(base) => Ok(()),
+            Kind::Continue { .. } => store.continue_message(gen.msg_id, content, None),
+        };
+        if let Err(e) = stored {
+            eprintln!("storage error: {e}");
+        }
     }
 }
 
@@ -1266,7 +1619,7 @@ pub(crate) mod tests {
         .unwrap();
         let c = read_chunk(&v);
         assert!(c.stop);
-        assert_eq!(c.timings, Some(Timings { tok_s: 95.5, processed: 12, cached: 30, predicted: 20 }));
+        assert_eq!(c.timings, Some(Timings { tok_s: 95.5, processed: 12, cached: 30, predicted: 20, model: None }));
         assert!(read_chunk(&json!({"content":"hi","stop":false})).timings.is_none());
     }
 
@@ -2202,10 +2555,121 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    // ------------------------------------------------------------ lorebooks
+
+    fn lore_entry(title: &str, key: &str, content: &str) -> lore::Entry {
+        lore::Entry { id: title.into(), title: title.into(), keys: vec![key.into()], content: content.into(), ..lore::Entry::default() }
+    }
+
+    /// Lorebooks that bring nothing in (none, switched off, not mentioned) leave the prompt byte
+    /// for byte as it is without the feature.
+    #[test]
+    fn chat_without_lorebook_hits_has_the_same_prompt() {
+        let (mut store, dir) = temp_store();
+        let id = store.add_character(&sample(r#"{"name":"Mara","first_mes":"Hi.","post_history_instructions":"Bleib knapp."}"#), None).unwrap().id;
+        let hub = Hub::new(store, "http://127.0.0.1:1".into(), Logger::start(&dir));
+        let chat = hub.open_chat(id, false).unwrap().unwrap();
+        hub.store(|s| s.add_message(chat, "user", "Zeig mir die Lampe.")).unwrap();
+        let prompt = || lock(&hub.inner).prompt(chat, None).unwrap().unwrap().0;
+        let before = prompt();
+        let plain = {
+            let s = lock(&hub.inner).source(chat, None).unwrap().unwrap();
+            assert!(s.lore.is_empty());
+            prompt::build_reply(s.lang, &s.card, &s.user_name, &s.figure, &s.turns, s.length, &prompt::Extras::default())
+        };
+        assert_eq!(before, plain);
+        assert!(!before.last().unwrap().content.contains("Weltwissen"));
+
+        let book = lore::Book { name: "Küste".into(), entries: vec![lore_entry("Lampe", "Lampe", "{{char}} hütet sie."), lore_entry("Boot", "Boot", "Es ist leck.")], ..lore::Book::default() };
+        let b = hub.store(|s| s.save_lorebook(None, &book, true, &[])).unwrap();
+        let with = prompt();
+        assert_eq!(with[..with.len() - 1], before[..before.len() - 1], "head and history never change");
+        let last = &with.last().unwrap().content;
+        assert!(last.contains("wiedergeben):\nMara hütet sie.]") && !last.contains("leck"), "{last}");
+        hub.store(|s| s.set_chat_lore(chat, None, &[(b, false)])).unwrap().unwrap();
+        assert_eq!(prompt(), before);
+        hub.store(|s| s.set_chat_lore(chat, None, &[(b, true)])).unwrap().unwrap();
+        assert_eq!(prompt(), with);
+        hub.store(|s| s.add_message(chat, "assistant", "Hier.")).unwrap();
+        hub.store(|s| for t in ["Schön.", "Und?", "Weiter."] { s.add_message(chat, "user", t).unwrap(); });
+        assert!(!prompt().last().unwrap().content.contains("Weltwissen"), "the mention is out of the searched messages");
+        drop(hub);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Another variant and a reply that is written on get the entries of the first reply; `last`
+    /// names them, and the next reply without a mention has none.
+    #[tokio::test]
+    async fn lorebook_entries_stay_the_same_for_a_variant_and_a_continued_reply_in_a_chat() {
+        let (url, got) = llama_numbered().await;
+        let (mut store, dir) = temp_store();
+        let card = r#"{"spec":"chara_card_v2","data":{"name":"Mara","first_mes":"Hi.","character_book":{"entries":[{"keys":["Antwort 1"],"content":"Nur nach der Antwort.","enabled":true},{"keys":["Lampe"],"content":"Neunzig Jahre alt.","name":"Alter","enabled":true}]}}}"#;
+        let id = store.add_character(&sample(card), None).unwrap().id;
+        let book = lore::Book { name: "Küste".into(), scan_depth: 1, entries: vec![lore_entry("Lampe", "lampe", "{{user}} kennt sie.")], ..lore::Book::default() };
+        store.save_lorebook(None, &book, false, &[id]).unwrap();
+        let hub = Arc::new(Hub::new(store, url, Logger::start(&dir)));
+        let chat = hub.open_chat(id, false).unwrap().unwrap();
+        let (_, mut rx) = hub.open_view(chat).unwrap().unwrap();
+        say(&hub, &mut rx, chat, "Was ist mit der Lampe?").await;
+        let reply = hub.store(|s| s.messages(chat)).unwrap()[2].id;
+        let sent = |path: &str| got.lock().unwrap().iter().rev().find(|(p, _)| p == path).unwrap().1.clone();
+        let first = sent("apply-template");
+        let tail = first["messages"].as_array().unwrap().last().unwrap()["content"].as_str().unwrap().to_string();
+        assert!(tail.contains("Neunzig Jahre alt.\n\n") && tail.contains(" kennt sie.]") && !tail.contains("Nur nach"), "{tail}");
+        let last = json!([{ "title": "Alter", "book": "Mara", "by": "Lampe" }, { "title": "Lampe", "book": "Küste", "by": "lampe" }]);
+        assert_eq!(json!(hub.lore_last(chat)), last);
+
+        hub.regenerate(reply).unwrap();
+        written_again(&mut rx).await;
+        assert_eq!(sent("apply-template"), first);
+        hub.continue_reply(reply).unwrap();
+        written_again(&mut rx).await;
+        assert_eq!(sent("apply-template"), first);
+        assert_eq!(json!(hub.lore_last(chat)), last);
+
+        hub.store(|s| s.set_chat_lore(chat, Some(false), &[])).unwrap().unwrap();
+        say(&hub, &mut rx, chat, "Und das Meer?").await;
+        assert!(!sent("apply-template").to_string().contains("Weltwissen"), "older messages carry no lore");
+        assert!(hub.lore_last(chat).unwrap().is_empty());
+        drop(hub);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// In a long chat the entries are counted: the prompt still fits, and books that ask for more
+    /// than a quarter of it lose their least important entries instead of stopping the reply.
+    #[tokio::test]
+    async fn lorebook_entries_leave_room_in_a_long_chat() {
+        let n_ctx = 3000;
+        let (url, prompts) = llama_context(Some(n_ctx), n_ctx as usize).await;
+        let (mut store, dir) = temp_store();
+        let id = store.add_character(&sample(r#"{"name":"Mara","first_mes":"Willkommen."}"#), None).unwrap().id;
+        let entry = |title: &str, priority| lore::Entry { constant: true, priority, ..lore_entry(title, "", &format!("{title}: {}", "Salz und Wind. ".repeat(60))) };
+        let entries = (0..20).map(|i| entry(&format!("Nr{i}"), i)).collect();
+        store.save_lorebook(None, &lore::Book { name: "Viel".into(), budget: 16_000, entries, ..lore::Book::default() }, true, &[]).unwrap();
+        let hub = Arc::new(Hub::new(store, url, Logger::start(&dir)));
+        let chat = hub.open_chat(id, false).unwrap().unwrap();
+        hub.store(|s| {
+            for i in 0..80 {
+                s.add_message(chat, if i % 2 == 0 { "user" } else { "assistant" }, &format!("Zeile {i}: {}", "Wellen schlagen an die Mauer. ".repeat(6))).unwrap();
+            }
+        });
+        let (_, mut rx) = hub.open_view(chat).unwrap().unwrap();
+        let done = say(&hub, &mut rx, chat, "Weiter.").await;
+        assert_eq!((done["content"].as_str(), done["error"].clone()), (Some("Hallo"), Value::Null));
+        let prompt = prompts.lock().unwrap().last().unwrap().clone();
+        assert!(tokens_of(&prompt) <= prompt_budget(n_ctx, None, false));
+        assert!(prompt.contains("Nr19:") && !prompt.contains("Nr0:"), "the highest priority stays");
+        let last = hub.lore_last(chat).unwrap();
+        assert!(!last.is_empty() && last.len() < 5, "{last:?}");
+        assert_eq!(prompt.matches(": Salz und Wind.").count(), last.len(), "`last` is what the prompt holds");
+        drop(hub);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     // ------------------------------------------------------------ context, greetings
 
     /// Tokens of a text as the model server below counts them: one per started 4 bytes.
-    fn tokens_of(text: &str) -> usize {
+    pub(super) fn tokens_of(text: &str) -> usize {
         text.len().div_ceil(4)
     }
 
@@ -2233,7 +2697,7 @@ pub(crate) mod tests {
                         let body = json!({ "error": { "code": 400, "message": "the request exceeds the available context size, try increasing it", "type": "exceed_context_size_error", "n_prompt_tokens": n, "n_ctx": refuse_over } });
                         return (axum::http::StatusCode::BAD_REQUEST, body.to_string());
                     }
-                    (axum::http::StatusCode::OK, "data: {\"content\":\"Hallo\",\"stop\":false}\n\ndata: {\"content\":\"\",\"stop\":true}\n\n".to_string())
+                    (axum::http::StatusCode::OK, "data: {\"content\":\"Hallo\",\"stop\":false}\n\ndata: {\"content\":\"\",\"stop\":true,\"timings\":{\"prompt_n\":9,\"cache_n\":1,\"predicted_n\":1,\"predicted_per_second\":20.0}}\n\n".to_string())
                 }),
             );
         if let Some(n) = n_ctx {
@@ -2246,7 +2710,7 @@ pub(crate) mod tests {
     }
 
     /// Sends `text` and waits for its `done` event.
-    async fn say(hub: &Arc<Hub>, rx: &mut broadcast::Receiver<String>, chat: i64, text: &str) -> Value {
+    pub(super) async fn say(hub: &Arc<Hub>, rx: &mut broadcast::Receiver<String>, chat: i64, text: &str) -> Value {
         hub.send(chat, text.into()).unwrap();
         loop {
             let ev: Value = serde_json::from_str(&rx.recv().await.unwrap()).unwrap();
@@ -2256,8 +2720,218 @@ pub(crate) mod tests {
         }
     }
 
+    /// A model server that streams `pieces` as they are, each after its pause (milliseconds).
+    async fn llama_stream(pieces: &'static [(u64, &'static str)]) -> String {
+        use axum::routing::post;
+        let app = axum::Router::new()
+            .route("/apply-template", post(|axum::Json(v): axum::Json<Value>| async move { axum::Json(json!({ "prompt": render(&v, true) })) }))
+            .route(
+                "/completion",
+                post(move || async move {
+                    axum::body::Body::from_stream(futures_util::stream::unfold(0, move |i| async move {
+                        let (pause, piece) = *pieces.get(i)?;
+                        tokio::time::sleep(Duration::from_millis(pause)).await;
+                        Some((Ok::<_, std::io::Error>(piece), i + 1))
+                    }))
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        url
+    }
+
+    /// Waits for the next event of this type.
+    async fn next_event(rx: &mut broadcast::Receiver<String>, kind: &str) -> Value {
+        loop {
+            let ev: Value = serde_json::from_str(&rx.recv().await.unwrap()).unwrap();
+            if ev["type"] == kind {
+                return ev;
+            }
+        }
+    }
+
+    const ENDLESS: &[(u64, &str)] = &[(0, "data: {\"content\":\"Sie geht.\",\"stop\":false}\n\n"), (600_000, "")];
+
+    /// An error inside the stream, and a stream that ends without the model server's `stop`, are
+    /// errors; the text written until then stays in the chat.
+    #[tokio::test]
+    async fn a_reply_cut_off_by_the_model_server_is_an_error_and_keeps_its_text() {
+        const FAILS: &[(u64, &str)] = &[
+            (0, "data: {\"content\":\"Sie geht.\",\"stop\":false}\n\n"),
+            (0, "data: {\"error\":{\"code\":500,\"message\":\"slot failed\",\"type\":\"server_error\"}}\n\n"),
+        ];
+        const ENDS: &[(u64, &str)] = &[(0, "data: {\"content\":\"Sie geht.\",\"stop\":false}\n\n")];
+        const WHOLE: &[(u64, &str)] = &[(0, "data: {\"content\":\"Sie geht.\",\"stop\":false}\n\n"), (0, "data: {\"content\":\"\",\"stop\":true}")];
+        for (pieces, error) in [(FAILS, Some("model error: slot failed")), (ENDS, Some("stream ended early")), (WHOLE, None)] {
+            let url = llama_stream(pieces).await;
+            let (mut store, dir) = temp_store();
+            let id = store.add_character(&sample(r#"{"name":"Mara","first_mes":"Hi."}"#), None).unwrap().id;
+            let hub = Arc::new(Hub::new(store, url, Logger::start(&dir)));
+            let chat = hub.open_chat(id, false).unwrap().unwrap();
+            let (_, mut rx) = hub.open_view(chat).unwrap().unwrap();
+            let done = say(&hub, &mut rx, chat, "Wohin?").await;
+            assert_eq!((done["error"].as_str(), done["kept"].as_bool(), done["content"].as_str()), (error, Some(true), Some("Sie geht.")));
+            assert_eq!(hub.store(|s| s.messages(chat)).unwrap()[2].content, "Sie geht.");
+            drop(hub);
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        assert_eq!(stream_error("error: {\"message\":\"old build\"}").as_deref(), Some("model error: old build"));
+        assert_eq!(stream_error("data: {\"content\":\"error\",\"error\":null}"), None);
+    }
+
+    /// The text is in the database while it is written (a reply, another variant next to the old
+    /// one, a reply that goes on), and closing the app stores the rest and ends the reply.
+    #[tokio::test]
+    async fn a_reply_is_saved_while_it_is_written_and_when_the_app_closes() {
+        let url = llama_stream(ENDLESS).await;
+        let (mut store, dir) = temp_store();
+        let id = store.add_character(&sample(r#"{"name":"Mara","first_mes":"Hi."}"#), None).unwrap().id;
+        let hub = Arc::new(Hub::new(store, url, Logger::start(&dir)).with_save_every(Duration::ZERO));
+        let chat = hub.open_chat(id, false).unwrap().unwrap();
+        let (_, mut rx) = hub.open_view(chat).unwrap().unwrap();
+        // The task of the ended reply sees the stop a moment later; the app closes by then.
+        let settled = || tokio::time::sleep(Duration::from_millis(200));
+        let last = || hub.store(|s| s.messages(chat)).unwrap().pop().unwrap();
+
+        hub.send(chat, "Wohin?".into()).unwrap();
+        next_event(&mut rx, "token").await;
+        assert_eq!(last().content, "Sie geht.", "saved before the reply is done");
+        hub.stop_and_save();
+        settled().await;
+        assert!(!hub.generating());
+        let done = next_event(&mut rx, "done").await;
+        assert_eq!((done["content"].as_str(), done["stopped"].as_bool(), done["error"].clone()), (Some("Sie geht."), Some(true), Value::Null));
+        let reply = last().id;
+        hub.store(|s| s.edit_message(reply, "Die alte Antwort.")).unwrap();
+
+        hub.regenerate(reply).unwrap();
+        next_event(&mut rx, "token").await;
+        let both = Some(vec!["Die alte Antwort.".to_string(), "Sie geht.".to_string()]);
+        assert_eq!((last().content.as_str(), last().swipes), ("Sie geht.", both.clone()), "the old reply stays a variant");
+        hub.stop_and_save();
+        settled().await;
+        assert_eq!(last().swipes, both, "the same variant, not another one");
+
+        hub.continue_reply(reply).unwrap();
+        next_event(&mut rx, "token").await;
+        assert_eq!(last().content, "Sie geht.Sie geht.");
+        hub.stop_and_save();
+        settled().await;
+        assert_eq!(last().swipes, Some(vec!["Die alte Antwort.".to_string(), "Sie geht.Sie geht.".to_string()]));
+        drop(hub);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A reply that cannot be stored (disk full) is not reported as kept.
+    #[tokio::test]
+    async fn a_reply_that_cannot_be_stored_says_so() {
+        const SLOW: &[(u64, &str)] = &[
+            (0, "data: {\"content\":\"Sie geht.\",\"stop\":false}\n\n"),
+            (400, "data: {\"content\":\" Dann kommt sie.\",\"stop\":false}\n\ndata: {\"content\":\"\",\"stop\":true}\n\n"),
+        ];
+        let url = llama_stream(SLOW).await;
+        let (mut store, dir) = temp_store();
+        let id = store.add_character(&sample(r#"{"name":"Mara","first_mes":"Hi."}"#), None).unwrap().id;
+        let hub = Arc::new(Hub::new(store, url, Logger::start(&dir)));
+        let chat = hub.open_chat(id, false).unwrap().unwrap();
+        let (_, mut rx) = hub.open_view(chat).unwrap().unwrap();
+        hub.send(chat, "Wohin?".into()).unwrap();
+        next_event(&mut rx, "token").await;
+        hub.store(|s| crate::store::tests::refuse_writes(s, true));
+        let done = next_event(&mut rx, "done").await;
+        hub.store(|s| crate::store::tests::refuse_writes(s, false));
+        assert_eq!((done["error"].as_str(), done["kept"].as_bool(), done["removed"].as_bool()), (Some("storage"), Some(false), Some(false)));
+        assert_eq!(done["content"].as_str(), Some("Sie geht. Dann kommt sie."), "the text can still be copied");
+        drop(hub);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// "Weiter schreiben" keeps a short addition to a text with blanks around it.
+    #[tokio::test]
+    async fn a_short_addition_to_a_text_with_blanks_around_it_is_kept() {
+        let (url, _) = llama_numbered().await;
+        let (mut store, dir) = temp_store();
+        let id = store.add_character(&sample(r#"{"name":"Mara","first_mes":"Hi."}"#), None).unwrap().id;
+        let hub = Arc::new(Hub::new(store, url, Logger::start(&dir)));
+        let chat = hub.open_chat(id, false).unwrap().unwrap();
+        let (_, mut rx) = hub.open_view(chat).unwrap().unwrap();
+        say(&hub, &mut rx, chat, "Wohin?").await;
+        let reply = hub.store(|s| s.messages(chat)).unwrap()[2].id;
+        hub.store(|s| s.edit_message(reply, &format!("{}Er geht.", "\n".repeat(30)))).unwrap();
+        hub.continue_reply(reply).unwrap();
+        let done = next_event(&mut rx, "done").await;
+        assert_eq!((done["kept"].as_bool(), done["content"].as_str()), (Some(true), Some("Er geht. Antwort 2.")));
+        assert_eq!(hub.store(|s| s.messages(chat)).unwrap()[2].content, "Er geht. Antwort 2.");
+        drop(hub);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The model cannot come up: the reply ends with the reason at once instead of waiting ten
+    /// minutes, and nothing is sent to the program that holds the port.
+    #[tokio::test]
+    async fn a_message_ends_with_the_reason_when_no_model_comes_up() {
+        let (url, got) = llama_receiver().await;
+        let (mut store, dir) = temp_store();
+        let id = store.add_character(&sample(r#"{"name":"Mara","first_mes":"Hi."}"#), None).unwrap().id;
+        let hub = Arc::new(Hub::new(store, url, Logger::start(&dir)));
+        let chat = hub.open_chat(id, false).unwrap().unwrap();
+        let (_, mut rx) = hub.open_view(chat).unwrap().unwrap();
+        for (event, code) in [("port_busy", "port_busy"), ("no_profile", "no_profile"), ("failed", "model_failed")] {
+            hub.engine_event("ready", None, None);
+            hub.unload().unwrap();
+            hub.send(chat, "Hallo".into()).unwrap();
+            assert!(hub.waking());
+            hub.engine_event(event, None, None);
+            // Then once more, with the reason already known.
+            for again in [false, true] {
+                if again {
+                    hub.send(chat, "Hallo".into()).unwrap();
+                }
+                let done = tokio::time::timeout(Duration::from_secs(20), next_event(&mut rx, "done")).await.expect("no waiting");
+                assert_eq!((done["error"].as_str(), done["removed"].as_bool()), (Some(code), Some(true)), "{event}");
+            }
+        }
+        assert!(got.lock().unwrap().is_empty(), "nothing was sent");
+        drop(hub);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Right after a crash the supervisor starts the model again: the message waits for it, also
+    /// when the supervisor has not noticed the crash yet.
+    #[tokio::test]
+    async fn a_message_after_a_crash_waits_for_the_restart() {
+        let (url, _) = llama_receiver().await;
+        let port: u16 = url.rsplit(':').next().unwrap().parse().unwrap();
+        let (mut store, dir) = temp_store();
+        let id = store.add_character(&sample(r#"{"name":"Mara","first_mes":"Hi."}"#), None).unwrap().id;
+        let hub = Arc::new(Hub::new(store, "http://127.0.0.1:1".into(), Logger::start(&dir)));
+        let chat = hub.open_chat(id, false).unwrap().unwrap();
+        let (_, mut rx) = hub.open_view(chat).unwrap().unwrap();
+        let (woken, waker) = (Arc::new(Notify::new()), Arc::downgrade(&hub));
+        let told = woken.clone();
+        hub.set_waker(move || {
+            if let Some(hub) = waker.upgrade().filter(|hub| !hub.waking()) {
+                hub.engine_event("crashed", None, None);
+                told.notify_one();
+            }
+        });
+        hub.engine_event("ready", None, None);
+        hub.send(chat, "Hallo".into()).unwrap();
+        tokio::time::timeout(Duration::from_secs(20), woken.notified()).await.expect("the supervisor is asked to look");
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        assert!(hub.generating(), "still waiting");
+        hub.set_llama_port(port);
+        hub.engine_event("starting", None, None);
+        hub.engine_event("ready", None, None);
+        let done = tokio::time::timeout(Duration::from_secs(20), next_event(&mut rx, "done")).await.unwrap();
+        assert_eq!((done["content"].as_str(), done["error"].clone()), (Some("Hallo"), Value::Null));
+        drop(hub);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// The turns of a ChatML prompt: (role, text).
-    fn chatml_turns(prompt: &str) -> Vec<(String, String)> {
+    pub(super) fn chatml_turns(prompt: &str) -> Vec<(String, String)> {
         prompt
             .split("<|im_start|>")
             .filter(|t| !t.is_empty())
@@ -2329,6 +3003,26 @@ pub(crate) mod tests {
 
     /// Head and newest message alone longer than the context: no request reaches the model, the
     /// `done` event names `context_full`, the user's message stays and the empty reply goes.
+    #[tokio::test]
+    async fn usage_knows_the_model_that_wrote_a_reply() {
+        // With `/props` the reply carries the model's name, without it none.
+        for (n_ctx, model) in [(Some(4096), Some("small")), (None, None)] {
+            let (url, _) = llama_context(n_ctx, 4096).await;
+            let (mut store, dir) = temp_store();
+            let id = store.add_character(&sample(r#"{"name":"Mara","first_mes":"Hallo."}"#), None).unwrap().id;
+            let hub = Arc::new(Hub::new(store, url, Logger::start(&dir)));
+            let chat = hub.open_chat(id, false).unwrap().unwrap();
+            let (_, mut rx) = hub.open_view(chat).unwrap().unwrap();
+            let done = say(&hub, &mut rx, chat, "Hallo Mara").await;
+            assert_eq!(done["timings"]["model"].as_str(), model);
+            let usage = hub.store(|s| s.usage(7)).unwrap();
+            assert_eq!((usage.totals.messages, usage.models.len()), (3, 1));
+            assert_eq!((usage.models[0].name.as_deref(), usage.models[0].cache_pct), (model, Some(10.0)));
+            drop(hub);
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
     #[tokio::test]
     async fn context_full_when_the_head_alone_does_not_fit() {
         let (url, prompts) = llama_context(Some(1024), 1024).await;

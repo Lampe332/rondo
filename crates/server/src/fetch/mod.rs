@@ -3,7 +3,7 @@
 //! helpers for links, quants and tiers (`quant`). Routes: `routes/fetch.rs`.
 //!
 //! Network rules: one request per user action, the catalog's repos at most once per 24 h each,
-//! user agent `Lorelamp/<version>`, no token, no account. Tests point the base URL at a local
+//! user agent `Lampion/<version>`, no token, no account. Tests point the base URL at a local
 //! stand-in (`Running::set_hf_base`, or `RP_HF_BASE` for a debug test server; release builds ignore it).
 
 pub mod catalog;

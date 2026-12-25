@@ -3,16 +3,18 @@
 
 import { t } from "../i18n";
 import { modelFacts, modelName, num, when, type EngineInfo, type EngineStatus, type Library, type Persona, type Timings } from "../api";
+import { recentKey } from "../group/data";
+import { RecentFace } from "../group/Faces";
 import { cachePct, who } from "../hub/blocks";
 import { DownloadsBadge, ModelsNavLink } from "../models/Downloads";
 import { PersonaSwitch } from "../persona/PersonaSwitch";
 import { MoreTab } from "../phone/More";
 import { inApp, onOtherDevice, RESCAN_URL } from "../phone/shell";
-import { BrandMark, Icon, Portrait } from "../ui";
+import { BrandMark, Icon } from "../ui";
 import { problemLabel, problemLine, problemOf } from "./engineProblem";
 
 /** Where the user is, for the links that mark the current page. */
-export type Here = { hub: boolean; library: boolean; settings: boolean; personas: boolean; chatId: number | null; models?: boolean };
+export type Here = { hub: boolean; library: boolean; settings: boolean; personas: boolean; chatId: number | null; models?: boolean; lore?: boolean; stats?: boolean; groups?: boolean };
 
 type PillProps = {
   online: boolean;
@@ -175,15 +177,15 @@ type SidebarProps = PersonaProps & {
 };
 
 export function Sidebar({ library, here, status, onSearch, modelLoad = null, personas, activePersona, onActivate }: SidebarProps) {
-  // One entry per character: its most recent chat.
+  // One entry per character: its most recent chat. A group is an entry of its own.
   const recent = (library?.recent ?? [])
-    .filter((r, i, all) => all.findIndex((x) => x.chat.character_id === r.chat.character_id) === i)
+    .filter((r, i, all) => all.findIndex((x) => recentKey(x) === recentKey(r)) === i)
     .slice(0, 4);
   return (
     <aside className="side side-tidy">
       <a className="brand" href="#/">
         <BrandMark className="brand-mark" />
-        <b>Lorelamp</b>
+        <b>Lampion</b>
       </a>
       <button type="button" className="side-search" onClick={onSearch} aria-label={t("shell.nav.searchLabelKey")} aria-keyshortcuts="Control+K">
         <Icon name="search" small />
@@ -194,6 +196,10 @@ export function Sidebar({ library, here, status, onSearch, modelLoad = null, per
         <h2>{t("shell.nav.play")}</h2>
         <nav className="nav" aria-label={t("shell.nav.play")}>
           <MainLinks here={here} />
+          <a href="#/groups" aria-current={here.groups ? "page" : undefined}>
+            <Icon name="group" />
+            <span>{t("group.nav")}</span>
+          </a>
         </nav>
       </div>
       {recent.length > 0 && (
@@ -202,7 +208,7 @@ export function Sidebar({ library, here, status, onSearch, modelLoad = null, per
           <nav className="recent" aria-label={t("shell.nav.recentChats")}>
             {recent.map((r) => (
               <a key={r.chat.id} href={`#/chat/${r.chat.id}`} aria-current={r.chat.id === here.chatId ? "page" : undefined} data-log-label="Letzter Chat">
-                <Portrait who={who(r)} className="av" />
+                <RecentFace who={who(r)} className="av" />
                 <span className="rc">
                   <span className="rc-name">{r.name}</span>
                   <span className="rc-sub">{r.chat.title || when(r.chat.updated_at)}</span>
@@ -215,6 +221,10 @@ export function Sidebar({ library, here, status, onSearch, modelLoad = null, per
       <div className="side-group">
         <h2>{t("shell.nav.world")}</h2>
         <nav className="nav" aria-label={t("shell.nav.world")}>
+          <a href="#/lore" aria-current={here.lore ? "page" : undefined}>
+            <Icon name="book" />
+            {t("lore.nav")}
+          </a>
           <a href="#/personas" aria-current={here.personas ? "page" : undefined}>
             <Icon name="persona" />
             {t("shell.nav.personas")}
@@ -225,8 +235,11 @@ export function Sidebar({ library, here, status, onSearch, modelLoad = null, per
         <h2>{t("shell.nav.system")}</h2>
         <nav className="nav" aria-label={t("shell.nav.system")}>
           <ModelsNavLink current={here.models ?? false} />
-          {/* Planned places are not in the navigation; the start page names them once at its foot. */}
           <PhoneLink />
+          <a href="#/stats" aria-current={here.stats ? "page" : undefined}>
+            <Icon name="chart" />
+            {t("stats.title")}
+          </a>
         </nav>
       </div>
       <div className="side-foot">
@@ -261,12 +274,12 @@ export function TopBar({ library, status, onSearch, personas, activePersona, onA
 }
 
 /** A phone's bar at the bottom (on the top-level screens only); "Mehr" holds the rest of the sidebar. */
-export function TabBar({ here, status, onSearch }: { here: Here; status: PillProps; onSearch: () => void }) {
+export function TabBar({ here, status }: { here: Here; status: PillProps }) {
   return (
     <nav className="tabbar" aria-label={t("shell.nav.areas")}>
       <MainLinks here={here} />
       <SettingsLink here={here} />
-      <MoreTab current={here.personas || !!here.models} onSearch={onSearch} status={<StatusPill {...status} />} />
+      <MoreTab current={here.personas || !!here.models || !!here.lore || !!here.stats || !!here.groups} status={<StatusPill {...status} />} />
     </nav>
   );
 }

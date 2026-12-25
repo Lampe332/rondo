@@ -15,7 +15,7 @@ async function shot(page: Page, name: string, theme: string) {
   if (!shots) return;
   mkdirSync(shots, { recursive: true });
   await page.evaluate(() => {
-    // Entrances end at once (an endless one, like the lamp's flame, cannot be finished).
+    // Entrances end at once (an endless one, like the lantern of the mark, cannot be finished).
     for (const a of document.getAnimations()) if (a.effect?.getTiming().iterations !== Infinity) a.finish();
   });
   await page.screenshot({ path: join(shots, `${name}-${page.viewportSize()!.width}-${theme}.png`) });

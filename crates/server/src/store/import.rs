@@ -187,11 +187,10 @@ impl Store {
             }
             Ok(out)
         };
-        match run() {
-            Ok(out) => {
-                self.conn.execute_batch("COMMIT")?;
-                Ok(out)
-            }
+        let out = run();
+        // A COMMIT that fails (disk full) leaves the transaction open like any other error.
+        match out.and_then(|out| Ok(self.conn.execute_batch("COMMIT").map(|()| out)?)) {
+            Ok(out) => Ok(out),
             Err(e) => {
                 let _ = self.conn.execute_batch("ROLLBACK");
                 for path in written {

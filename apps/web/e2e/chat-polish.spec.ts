@@ -47,8 +47,8 @@ test("Messwerte: kurz im Blick, ganz im Tooltip, auf schmaler Spalte ganz in eig
     expect(await cut()).toBe(false);
     // Beside the open panel the row is narrow: the whole line moves under it, nothing is cut.
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.getByRole("button", { name: "Aussehen dieses Chats" }).first().click();
-    await expect(page.getByRole("dialog", { name: "Aussehen dieses Chats" })).toBeVisible();
+    await page.locator(".cv-panel-btn").click();
+    await expect(page.getByRole("dialog", { name: "Zu diesem Chat" })).toBeVisible();
     expect(await cut()).toBe(false);
     await shot(page, "messwerte-panel", info.project.name);
   }
@@ -60,8 +60,8 @@ test("Hinweiszeile unter dem Feld bleibt einzeilig, auch neben dem Panel", async
   await open(`/chat/${await warmChat()}`);
   const hint = page.locator(".composer .hint");
   await expect(hint).toBeVisible();
-  await page.getByRole("button", { name: "Aussehen dieses Chats" }).first().click();
-  await expect(page.getByRole("dialog", { name: "Aussehen dieses Chats" })).toBeVisible();
+  await page.locator(".cv-panel-btn").click();
+  await expect(page.getByRole("dialog", { name: "Zu diesem Chat" })).toBeVisible();
   // One row: every hint shown starts on the first line, the first two (sending, a new line) always.
   const rows = await hint.evaluate((el) => {
     const top = el.getBoundingClientRect().top;
@@ -81,19 +81,20 @@ test("Aussehen öffnet nie leer", async ({ page, open }) => {
   await open(`/chat/${await warmChat()}`);
   // A phone has the button inside the message field, in view while nobody types.
   if (isPhone(page)) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  const button = isPhone(page) ? page.locator(".cv-look-box") : page.locator(".cv-look-btn");
+  const button = isPhone(page) ? page.locator(".cv-panel-box") : page.locator(".cv-panel-btn");
+  await page.evaluate(() => localStorage.setItem("rp-chat-panel", "look")); // the tab open last time
   await button.click();
-  // The very first frame after the click: the panel is there with its title, not a blank pane.
+  // The very first frame after the click: the panel is there with its tab, not a blank pane.
   const first = await page.evaluate(
     () =>
       new Promise<{ opacity: number; title: string }>((done) =>
         requestAnimationFrame(() => {
           const p = document.querySelector(".cv-panel");
-          done({ opacity: p ? Number(getComputedStyle(p).opacity) : 0, title: p?.querySelector("h2")?.textContent ?? "" });
+          done({ opacity: p ? Number(getComputedStyle(p).opacity) : 0, title: p?.querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? "" });
         }),
       ),
   );
-  expect(first.title).toBe("Aussehen dieses Chats");
+  expect(first.title).toBe("Aussehen");
   expect(first.opacity).toBeGreaterThanOrEqual(0.5);
   // The ready-made pictures were fetched before the panel needed them (pointer, focus or touch on the button).
   const fetched = await page.evaluate(() => performance.getEntriesByType("resource").filter((e) => e.name.includes("/backdrop-presets/")).length);
@@ -109,8 +110,8 @@ test("Schmale Spalten: Zeilen füllen sich, kein Flattersatz", async ({ page, op
     // A wide window keeps the balanced line ends; beside the open panel the column is narrow.
     expect(await wrap()).toBe("pretty");
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.getByRole("button", { name: "Aussehen dieses Chats" }).first().click();
-    await expect(page.getByRole("dialog", { name: "Aussehen dieses Chats" })).toBeVisible();
+    await page.locator(".cv-panel-btn").click();
+    await expect(page.getByRole("dialog", { name: "Zu diesem Chat" })).toBeVisible();
     expect(await wrap()).toBe("wrap");
   }
 });

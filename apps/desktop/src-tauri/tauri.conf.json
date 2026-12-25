@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Lorelamp",
+  "productName": "Lampion",
   "version": "0.2.0",
   "identifier": "org.rpapp.spike",
   "build": {
@@ -12,11 +12,16 @@
   },
   "bundle": {
     "active": true,
-    "publisher": "Lorelamp",
+    "publisher": "Lampion",
     "targets": ["nsis"],
     "icon": ["icons/icon.ico", "icons/icon.png"],
     "windows": {
-      "nsis": { "installerIcon": "icons/icon.ico" }
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp",
+        "installerHooks": "installer/hooks.nsh"
+      }
     }
   }
 }

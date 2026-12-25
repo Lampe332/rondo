@@ -25,7 +25,7 @@ html[data-form="tablet"] .tb-brand:active { transform: scale(.94); }
 html[data-form="tablet"] .tb-brand-mark { width: 32px; height: 32px; display: block; }
 
 html[data-form="tablet"] .tb-nav { display: grid; gap: 2px; justify-items: center; }
-html[data-form="tablet"] .tb-item { display: grid; justify-items: center; align-content: center; gap: 4px; width: 80px; min-height: 60px; padding: 5px 0 4px; border-radius: 16px; color: var(--muted); font: 500 11.5px/1.2 var(--font); text-align: center; }
+html[data-form="tablet"] .tb-item { display: grid; justify-items: center; align-content: center; gap: 4px; width: 80px; min-height: 60px; padding: 5px 0 4px; border-radius: 16px; color: var(--muted); font: 500 12px/1.2 var(--font); text-align: center; }
 html[data-form="tablet"] .tb-item-ic { position: relative; display: grid; place-items: center; width: 56px; height: 32px; border-radius: 999px; transition: background-color .18s var(--ease-out), transform .12s var(--ease-out); }
 html[data-form="tablet"] .tb-item-ic .ic { width: 22px; height: 22px; }
 html[data-form="tablet"] .tb-item-name { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .15s; }

@@ -4,7 +4,7 @@
 import type { Page } from "@playwright/test";
 import { api, charId, deleteChat, newChat } from "./api";
 import { fillChat, longChatText } from "./db";
-import { expect, test } from "./fixtures";
+import { expect, messageAction, test } from "./fixtures";
 
 const TOTAL = 500;
 
@@ -111,7 +111,7 @@ test("Langer Chat: öffnet am Ende, ältere Nachrichten beim Hochscrollen, Aktio
   // Fork from an old message: a new chat with the story up to there.
   await toTop(page);
   await reveal(page, 5);
-  await message(page, 5).getByRole("button", { name: "Ab hier abzweigen" }).click();
+  await messageAction(message(page, 5), "Ab hier abzweigen");
   await expect(page).not.toHaveURL(new RegExp(`#/chat/${id}$`));
   await expect(page).toHaveURL(/#\/chat\/\d+$/);
   chats.push(Number(page.url().match(/#\/chat\/(\d+)$/)![1]));
@@ -124,7 +124,7 @@ test("Langer Chat: öffnet am Ende, ältere Nachrichten beim Hochscrollen, Aktio
   await expect(message(page, TOTAL)).toBeInViewport();
   await toTop(page);
   await reveal(page, 4);
-  await message(page, 4).getByRole("button", { name: "Bis hier zurückspulen" }).click();
+  await messageAction(message(page, 4), "Bis hier zurückspulen");
   const toast = page.locator(".toast");
   await expect(toast).toContainText(`Zurückgespult: ${TOTAL - 3} Nachrichten entfernt`);
   await expect(page.getByRole("article")).toHaveCount(3);

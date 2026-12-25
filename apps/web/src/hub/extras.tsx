@@ -9,6 +9,7 @@ import { t } from "../i18n";
 import { setModelLoaded } from "../app/engineLoad";
 import { problemOf, restartModel } from "../app/engineProblem";
 import type { Command } from "../commands";
+import { openMemory } from "../memory/open";
 import { HOME_LAYOUTS, type HomeLayoutId } from "../theme";
 import { hueStyle, Icon, Portrait } from "../ui";
 import { setFavorite } from "./act";
@@ -19,7 +20,7 @@ import "./hub.css";
 const EngineSetup = lazy(() => import("./EngineSetup").then((m) => ({ default: m.EngineSetup })));
 
 /** What the pieces below need from the app, so the layouts do not hand it through every block. */
-export type HubTools = { onNewChat: (characterId: number) => void; onImport: () => void; commands: Command[] };
+export type HubTools = { onNewChat: (characterId: number) => void; onImport: () => void; commands: Command[]; /** The chat written in last. */ lastChat: number | null };
 const Tools = createContext<HubTools | null>(null);
 export const HubToolsProvider = Tools.Provider;
 function useTools(): HubTools {
@@ -142,10 +143,12 @@ export function ModelStrip({ engine, timings }: { engine: EngineView; timings: T
   const state = modelState(engine);
   const m = engine.info?.model;
   const name = modelName(m);
+  // What blocks every chat has its own call above the page (ModelCall) or is the first step.
+  if (state.blocked) return null;
   const calm = state.kind === "ready";
   const profile = engine.info?.profile;
   return (
-    <section className={`hx-strip${state.blocked ? " blocked" : calm ? " calm" : ""}`} aria-label={t("system.hub.model")}>
+    <section className={`hx-strip${calm ? " calm" : ""}`} aria-label={t("system.hub.model")}>
       <a className="hx-strip-open" href="#/settings/model" title={calm && profile ? (profile.measured ? t("shell.pill.measuredTitle") : t("shell.pill.estimatedTitle")) : undefined} data-log-label="Modell öffnen">
         <i className={`dot ${DOT[state.kind]}`} />
         <span className="hx-strip-text">
@@ -159,7 +162,6 @@ export function ModelStrip({ engine, timings }: { engine: EngineView; timings: T
           </span>
         </span>
       </a>
-      {/* What blocks every chat has its own call above the page (ModelCall) or is the first step. */}
       {state.kind === "idle" && <ModelAct state={state} />}
     </section>
   );
@@ -526,7 +528,7 @@ export function LayoutSwitch({ layout, className = "" }: { layout: HomeLayoutId;
       >
         <Icon name="layout" small />
         <span>{current.name}</span>
-        <Icon name="down" small />
+        <Icon name="chevron" small />
       </button>
       {open &&
         createPortal(
@@ -570,20 +572,29 @@ export function LayoutSwitch({ layout, className = "" }: { layout: HomeLayoutId;
   );
 }
 
-// ---------- What is planned ----------
+// ---------- The way to a group, and the foot ----------
 
-/** What is planned but not built, as one quiet line at the foot of the page. Never links. */
-export function SoonLine({ items }: { items: { id: string; name: string; note: string }[] }) {
+/** "Neuer Gruppen-Chat": a group needs two figures, so with fewer there is no link at all. */
+export function GroupLink({ characters, className }: { characters: CharInfo[]; className: string }) {
+  if (characters.length < 2) return null;
   return (
-    <footer className="hx-soon">
-      <span id="hx-soon">{t("system.hub.soon")}</span>
-      <ul aria-labelledby="hx-soon">
-        {items.map((s) => (
-          <li key={s.id} title={s.note} aria-label={t("system.hub.soon.item", { name: s.name })}>
-            {s.name}
-          </li>
-        ))}
-      </ul>
+    <a className={className} href="#/groups/new">
+      <Icon name="group" small />
+      {t("group.new")}
+    </a>
+  );
+}
+
+/** The page's foot: the way to what the last chat remembers. Nothing without a chat. */
+export function HomeFoot() {
+  const { lastChat } = useTools();
+  if (lastChat === null) return null;
+  return (
+    <footer className="hx-foot">
+      <button type="button" className="hx-memory" onClick={() => openMemory(lastChat)}>
+        <Icon name="memory" small />
+        {t("memory.home")}
+      </button>
     </footer>
   );
 }

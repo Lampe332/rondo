@@ -2,7 +2,8 @@
 // has room for both, a band above the story in a narrow one), and the backdrop behind the text.
 
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { avatarUrl, type CharInfo } from "../api";
+import { avatarUrl } from "../api";
+import type { Face } from "../group/data";
 import { t } from "../i18n";
 import { Icon, Portrait } from "../ui";
 import type { Frame } from "./look";
@@ -18,7 +19,7 @@ export function stageFit(pic: number, area: number): "cover" | "contain" {
 }
 
 /** The character's own picture, large. It stays while you read and write. */
-export function Stage({ who, onClose }: { who: CharInfo; onClose: () => void }) {
+export function Stage({ who, onClose }: { who: Face; onClose: () => void }) {
   const box = useRef<HTMLElement>(null);
   // "cover" while the area has about the picture's shape (a little is cut at two edges); otherwise
   // the whole picture is shown, and the same picture, soft and dim, fills what it leaves free.

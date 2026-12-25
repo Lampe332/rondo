@@ -244,7 +244,7 @@ function Welcome() {
         <BrandMark className="tu-mark" />
       </div>
       <h2 className="tu-word" id="tu-title">
-        Lorelamp
+        Lampion
       </h2>
       <p className="tu-lead" id="tu-lead">
         {t("tutorial.welcome.lead")}

@@ -22,9 +22,9 @@ const LAYOUTS: { id: string; check: (page: Page) => Promise<void> }[] = [
     id: "dashboard",
     check: async (page) => {
       await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
-      await expect(page.getByRole("term").filter({ hasText: "Figuren" })).toBeVisible();
+      await expect(page.getByRole("term").filter({ hasText: "Charaktere" })).toBeVisible();
       await expect(page.getByRole("navigation", { name: "Schnellaktionen" }).getByRole("button", { name: "Neuer Chat" })).toBeVisible();
-      await expect(page.getByRole("region", { name: /^Deine Figuren/ })).toBeVisible();
+      await expect(page.getByRole("region", { name: /^Deine Charaktere/ })).toBeVisible();
       await expect(page.getByRole("region", { name: "Letzte Messung" })).toBeAttached();
     },
   },
@@ -34,7 +34,7 @@ const LAYOUTS: { id: string; check: (page: Page) => Promise<void> }[] = [
       await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
       await expect(page.getByRole("link", { name: /^Zuletzt mit / })).toBeVisible();
       await expect(page.getByRole("button", { name: "Start-Layout wechseln" })).toBeAttached();
-      await expect(page.getByRole("list", { name: "Bald in der App" })).toBeAttached();
+      await expect(page.getByRole("link", { name: "Neuer Gruppen-Chat" })).toBeAttached();
     },
   },
   {

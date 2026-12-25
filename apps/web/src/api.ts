@@ -124,7 +124,7 @@ export const chatName = (c: ChatInfo) => {
 };
 
 /** A recently used chat plus what is needed to show its character. */
-export type Recent = { chat: ChatInfo; name: string; has_avatar: boolean; avatar_rev: number; avatar_pos: [number, number] };
+export type Recent = { chat: ChatInfo; name: string; has_avatar: boolean; avatar_rev: number; avatar_pos: [number, number]; /** A group chat's figures (added by group/data.ts, not sent). */ group?: Pick<CharInfo, "id" | "name" | "has_avatar" | "avatar_rev" | "avatar_pos">[] };
 export type Timings = { tok_s: number; processed: number; cached: number; predicted: number };
 /** Figures across the library: every message in a live chat, and the newest measured answer. */
 export type Stats = { messages: number; last_timings: Timings | null };
@@ -169,12 +169,16 @@ export type Library = {
 };
 /** `persona_id`: who wrote one of your messages; null for the character's and for old messages.
  *  `swipes`: all variants of a reply (only with two or more, e.g. from SillyTavern), `swipe_id` the shown one. */
-export type Msg = { id: number; role: "user" | "assistant"; content: string; timings?: Timings; error?: string; persona_id?: number | null; swipes?: string[]; swipe_id?: number; /** When it was written (Unix seconds). */ at?: number };
+export type Msg = { id: number; role: "user" | "assistant"; content: string; timings?: Timings; error?: string; persona_id?: number | null; swipes?: string[]; swipe_id?: number; /** When it was written (Unix seconds). */ at?: number; /** In a group: the figure that wrote it (null: the chat's first one). */ character_id?: number | null };
+
+export type GroupMember = { character_id: number; name: string; muted: boolean; position?: number };
+/** A chat with several figures. `mode`: who answers (whoever is meant, everyone in turn, nobody until tapped). */
+export type Group = { mode: "auto" | "order" | "manual"; members: GroupMember[] };
 
 export type ServerEvent =
-  | { type: "history"; chat_id: number; chat: ChatInfo; character: CharInfo; messages: Msg[]; busy: boolean; generating: number | null }
+  | { type: "history"; chat_id: number; chat: ChatInfo; character: CharInfo; messages: Msg[]; busy: boolean; generating: number | null; group?: Group | null }
   | { type: "message"; chat_id: number; message: Msg }
-  | { type: "assistant_start"; chat_id: number; id: number }
+  | { type: "assistant_start"; chat_id: number; id: number; character_id?: number | null }
   | { type: "token"; chat_id: number; id: number; text: string }
   | {
       type: "done";
@@ -203,7 +207,9 @@ export type ServerEvent =
   /** A model download changed (progress at most every 250 ms) or left the list. */
   | DownloadEvent
   /** The live check of the model catalog is done. */
-  | { type: "catalog" };
+  | { type: "catalog" }
+  /** A lorebook changed, or which ones a chat uses. */
+  | { type: "lorebooks" };
 
 /** What the app's model supervisor just did: stop for a switch, start, ready, crash, give up; a
  *  llama-server started elsewhere answers on the port (`foreign`), another program holds it (`port_busy`). */
@@ -572,13 +578,26 @@ const SAVE_TYPES: Record<string, SaveType> = {
   jsonl: { description: "SillyTavern-Chat", accept: { "application/jsonl": [".jsonl"] } },
 };
 
+/** How long the save dialog waits for the answer: a click lets a page open it for about five seconds. */
+const ASK_FIRST_MS = 3000;
+
+/** The dialog leaves an empty file behind when nothing was written into it. */
+async function dropEmpty(handle: FileSystemFileHandle) {
+  try {
+    if ((await handle.getFile()).size === 0) await (handle as FileSystemFileHandle & { remove?: () => Promise<void> }).remove?.();
+  } catch {
+    // The file may be gone or locked; the export's own error is what counts.
+  }
+}
+
 /**
  * Fetches a file from the API and saves it. The token travels in the header, never in an address, so
  * the file goes through the page instead of a plain link.
  *
  * Where the page may ask for a save dialog (`showSaveFilePicker`: the desktop window and desktop
- * browsers) the user picks the place first — the dialog needs the fresh click, so it opens before the
- * file is fetched. In the desktop window a plain download is saved silently into the Downloads folder
+ * browsers) the user picks the place. Choosing an existing file empties it at once, so the request
+ * goes out first and a refusal shows before any dialog; the dialog needs the fresh click, so a slow
+ * answer is waited for behind it. Nothing is written before the whole file is here. In the desktop window a plain download is saved silently into the Downloads folder
  * (the window takes over WebView2's downloads), which looked like nothing happened. Elsewhere (a phone
  * over Wi-Fi is no secure context) it falls back to the browser's download.
  *
@@ -586,27 +605,41 @@ const SAVE_TYPES: Record<string, SaveType> = {
  */
 export async function download(path: string, init: RequestInit = {}, suggestedName = "export"): Promise<string | null> {
   const pick = (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
+  const stop = new AbortController();
+  const asked = request(path, { ...init, signal: stop.signal });
   if (pick) {
+    asked.catch(() => {}); // awaited again below
+    await Promise.race([asked, new Promise((done) => window.setTimeout(done, ASK_FIRST_MS))]);
     let handle: FileSystemFileHandle | null = null;
     try {
       const type = SAVE_TYPES[suggestedName.split(".").pop()?.toLowerCase() ?? ""];
       handle = await pick.call(window, { suggestedName, ...(type ? { types: [type] } : {}) });
     } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") return null;
+      if (e instanceof DOMException && e.name === "AbortError") {
+        stop.abort();
+        return null;
+      }
       // Not allowed here (no fresh click, e.g. from Ctrl+K): the plain download below.
     }
     if (handle) {
-      const blob = await (await request(path, init)).blob();
-      const out = await handle.createWritable();
       try {
-        await out.write(blob);
-      } finally {
+        const blob = await (await asked).blob();
+        const out = await handle.createWritable();
+        try {
+          await out.write(blob);
+        } catch (e) {
+          await out.abort().catch(() => {});
+          throw e;
+        }
         await out.close();
+      } catch (e) {
+        await dropEmpty(handle);
+        throw e;
       }
       return handle.name;
     }
   }
-  const res = await request(path, init);
+  const res = await asked;
   const blob = await res.blob();
   const name = announcedName(res.headers.get("Content-Disposition")) ?? suggestedName;
   const url = URL.createObjectURL(blob);
@@ -627,6 +660,28 @@ export type ExportFormat = "md" | "txt" | "jsonl";
 
 /** Minutes east of UTC here, so dates in exported files are this device's time. */
 export const tzOffset = () => -new Date().getTimezoneOffset();
+
+let shifts = "";
+/** The changes to and from summer time here since 2020, as `from:minutes,…` (Unix seconds, minutes
+ *  east of UTC), so a date in summer is right when it is read in winter. */
+export function tzShifts(): string {
+  if (shifts) return shifts;
+  const minute = 60_000;
+  const at = (ms: number) => -new Date(ms).getTimezoneOffset();
+  const start = Date.UTC(2020, 0, 1);
+  const found = [`0:${at(start)}`];
+  for (let day = start, end = Date.now() + 366 * 1440 * minute; day < end; day += 1440 * minute) {
+    let [before, after] = [day, day + 1440 * minute];
+    if (at(before) === at(after)) continue;
+    while (after - before > minute) {
+      const middle = before + Math.floor((after - before) / minute / 2) * minute;
+      if (at(middle) === at(day)) before = middle;
+      else after = middle;
+    }
+    found.push(`${after / 1000}:${at(after)}`);
+  }
+  return (shifts = found.join(","));
+}
 
 /** One entry of the activity log. Times are Unix milliseconds. */
 export type LogEntry = {
@@ -716,7 +771,7 @@ export type StChat = { id: string; folder: string; card: string | null; messages
 /** `GET /import/sillytavern/contents`: what an installation holds; reading it imports nothing. */
 export type StContents = { path: string; user: string | null; characters: StCard[]; personas: StPersona[]; chats: StChat[] };
 const stWhere = (i: StInstall) => `path=${encodeURIComponent(i.path)}${i.user ? `&user=${encodeURIComponent(i.user)}` : ""}`;
-export const stContents = (i: StInstall) => api<StContents>(`/import/sillytavern/contents?${stWhere(i)}&tz=${tzMinutes()}`);
+export const stContents = (i: StInstall) => api<StContents>(`/import/sillytavern/contents?${stWhere(i)}&tz=${tzMinutes()}&shifts=${tzShifts()}`);
 /** The picture of one card or persona of an installation (WebP); 404 `no_avatar` when it has none. */
 export const stImageUrl = (i: StInstall, what: { card: string } | { persona: string }) => {
   const [key, id] = "card" in what ? ["card", what.card] : ["persona", what.persona];
