@@ -48,11 +48,16 @@ test("both model panels open at once and the page end stays reachable", async ({
   await expect(page.getByRole("link", { name: /Neue Modelle finden/ })).toBeInViewport({ ratio: 1 });
   await expect(last).toBeInViewport({ ratio: 1 });
   // The last card does not end flush with the window edge: the page keeps its end space below it.
-  const gap = await last.evaluate((el) => {
-    const scroller = el.closest(".view")!;
-    return scroller.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
-  });
-  expect(gap).toBeGreaterThanOrEqual(32);
+  // (Again and again, because the opened panels still grow while their lists arrive.)
+  await expect
+    .poll(() =>
+      last.evaluate((el) => {
+        const scroller = el.closest(".view")!;
+        scroller.scrollTop = scroller.scrollHeight;
+        return scroller.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
+      }),
+    )
+    .toBeGreaterThanOrEqual(32);
   await shot(page, "model-panels-end");
 
   // Closing one panel leaves the other one open.

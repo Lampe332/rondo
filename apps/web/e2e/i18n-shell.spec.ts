@@ -43,11 +43,11 @@ leftoverTests("shell", [
   { name: "Kopf und untere Leiste", form: "phone", hash: "/", region: (page) => page.locator("header.top, nav.tabbar") },
   { name: "Mehr", form: "phone", hash: "/", region: more },
   {
-    name: "Suchen über Mehr",
+    name: "Suchen im Kopf",
     form: "phone",
     hash: "/",
     region: async (page) => {
-      await (await more(page)).locator("button.ph-row").click();
+      await page.locator("header.top .top-search").click();
       return palette(page);
     },
     skip: CHAT_TEXT,

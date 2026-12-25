@@ -10,6 +10,8 @@ import type { Page } from "@playwright/test";
 const LAYOUTS = ["bisher", "dashboard", "bento", "buehne", "kommando"] as const;
 const SHOTS = process.env.RP_E2E_SHOTS;
 
+// Without any character the welcome tour opens by itself and covers the page, unless it is finished.
+test.beforeAll(() => api("PUT", "/tutorial", { step: "done" }));
 test.afterAll(async () => {
   await setLayout("bisher");
 });

@@ -33,7 +33,9 @@ test("Sicherheits-Header: Seite lädt mit CSP ohne Fehler, Token verschwindet au
   const problems = watchProblems(page);
   const res = await page.goto(`/?token=${token}#/chars`);
   const h = res!.headers();
-  expect(h["content-security-policy"]).toMatch(/^default-src 'self'; script-src 'self' 'sha256-[A-Za-z0-9+/]+=*';/);
+  // Kaspersky's web protection rewrites the header on its way to the browser (own hosts, other order).
+  if (/kaspersky/.test(h["content-security-policy"])) expect(h["content-security-policy"]).toMatch(/script-src [^;]*'self'[^;]*'sha256-/);
+  else expect(h["content-security-policy"]).toMatch(/^default-src 'self'; script-src 'self' 'sha256-[A-Za-z0-9+/]+=*';/);
   expect(h["content-security-policy"]).toContain("frame-ancestors 'none'");
   expect(h["referrer-policy"]).toBe("no-referrer");
   expect(h["x-content-type-options"]).toBe("nosniff");

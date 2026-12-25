@@ -37,12 +37,13 @@ async function send(page: Page, text: string) {
 
 /**
  * Waits for the model's answer. A small model on the CPU now and then rambles on; after 30 s the
- * answer is stopped, which keeps what it wrote. Returns whether it finished on its own.
+ * answer is stopped, which keeps what it wrote. Returns whether it finished on its own. A test that
+ * needs a finished answer passes a longer `patience`.
  */
-async function answered(page: Page): Promise<boolean> {
+async function answered(page: Page, patience = 30_000): Promise<boolean> {
   let natural = true;
   try {
-    await expect(sendButton(page)).toBeVisible({ timeout: 30_000 });
+    await expect(sendButton(page)).toBeVisible({ timeout: patience });
   } catch {
     natural = false;
     await stopButton(page).click();
@@ -171,10 +172,11 @@ test("Seitenleiste: Tokens/s nach Neuladen noch da", async ({ page, open }) => {
   // Was a bug until R3a: after a reload the sidebar pill showed only "Modell bereit", because it read
   // only the live value while the start screen fell back to stats.last_timings.
   test.skip(isPhone(page), "the phone top bar hides the speed");
+  test.setTimeout(180_000); // only a finished answer has a measured speed, and the CPU model may write long
   const id = await freshChat();
   await open(`/chat/${id}`);
   await send(page, "Sag nur kurz Hallo.");
-  expect(await answered(page)).toBe(true);
+  expect(await answered(page, 120_000)).toBe(true);
   await expect(modelStatus(page)).toContainText("Tokens/s");
   await open("/");
   await page.reload(); // a hash change alone keeps the page (and its live value)

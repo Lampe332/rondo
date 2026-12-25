@@ -404,7 +404,7 @@ leftoverTests("system", [
     hash: "/settings/backups",
     region: async (page) => {
       await asAndroid(page, "/settings/backups");
-      await expect(page.locator(".hv-pc-only")).toBeVisible();
+      await expect(page.locator(".hv-pc-only").first()).toBeVisible();
       return shown(page, "android-backups", view(page));
     },
   },

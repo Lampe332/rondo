@@ -247,6 +247,7 @@ test("Älter als N Tage: löscht alte automatische, eigene bleiben", async ({ pa
 });
 
 test("Strg K: Grenze, alte und mehrere Sicherungen löschen führen an die Stelle", async ({ page, open }) => {
+  await backupNow(); // deleting several is offered from two backups on, a fresh data folder has one
   await open("/chars");
   const dialog = page.getByRole("dialog", { name: "Suchen und Schnellaktionen" });
   for (const [query, label, spot] of [

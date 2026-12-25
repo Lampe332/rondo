@@ -112,12 +112,12 @@ leftoverTests("cards", [
       const bar = page.locator(".lib-selbar");
       await expect(bar.getByRole("status")).toBeVisible();
       await shown(page, "library-select", view(page));
-      // The two second steps of the bar: tag, export (both are read after the bar itself).
-      await bar.locator(".btn.icon-sm").nth(1).click();
+      // The two second steps of the bar, after star and group chat: tag, export (both are read after the bar itself).
+      await bar.locator(".btn.icon-sm").nth(2).click();
       await expect(bar.locator("form.sel-step")).toBeVisible();
       await shown(page, "library-select-tag", view(page));
       await bar.locator(".sel-step .btn.ghost").click();
-      await bar.locator(".btn.icon-sm").nth(2).click();
+      await bar.locator(".btn.icon-sm").nth(3).click();
       await expect(bar.locator("div.sel-step")).toBeVisible();
       return shown(page, "library-select-export", view(page));
     },
