@@ -101,17 +101,34 @@ const TITLES: [&str; 26] = [
     "lord", "könig", "königin", "prinz", "prinzessin",
 ];
 
+/// Ranks and trades in front of a name ("Kapitän Ilse Brandt"). The name behind them is the call name,
+/// but unlike a title they name the figure on their own too, if no other member bears them.
+const RANKS: [&str; 50] = [
+    "kapitän", "kapitänin", "captain", "käptn", "capitán", "kommandant", "kommandantin", "commander", "general", "admiral", "major", "oberst", "colonel",
+    "leutnant", "lieutenant", "hauptmann", "sergeant", "sheriff", "kommissar", "kommissarin", "inspektor", "inspector", "detective", "agent", "agentin",
+    "meister", "meisterin", "master", "schwester", "bruder", "sister", "brother", "vater", "mutter", "father", "mother", "onkel", "tante", "uncle", "aunt",
+    "graf", "gräfin", "baron", "baronin", "ritter", "king", "queen", "prince", "princess", "doctor",
+];
+
 fn words(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect()
 }
 
-/// The name a figure is called by: its first word that is not a title ("Frau Keller" -> "keller").
+/// The name a figure is called by: its first word that is neither a title nor a rank ("Frau Keller"
+/// -> "keller", "Kapitän Ilse Brandt" -> "ilse"); a rank only if there is nothing else ("Der Kapitän").
 fn call_name(name: &[String]) -> Option<&String> {
-    name.iter().find(|w| !TITLES.contains(&w.as_str()) && w.chars().count() > 1)
+    let named = || name.iter().filter(|w| !TITLES.contains(&w.as_str()) && w.chars().count() > 1);
+    named().find(|w| !RANKS.contains(&w.as_str())).or_else(|| named().next())
 }
 
-/// The members the text names (whole words, any case, full name or call name, also with a
-/// genitive s), in the order they are named, at most [`MAX_MENTIONED`].
+/// The rank in a figure's name, if no other of the `members` has it.
+fn own_rank<'a>(name: &'a [String], members: &[&Member]) -> Option<&'a String> {
+    let rank = name.iter().find(|w| RANKS.contains(&w.as_str()))?;
+    (members.iter().filter(|m| words(&m.name).contains(rank)).count() == 1).then_some(rank)
+}
+
+/// The members the text names (whole words, any case, full name, call name or a rank of
+/// their own, also with a genitive s), in the order they are named, at most [`MAX_MENTIONED`].
 fn mentioned(text: &str, members: &[&Member]) -> Vec<i64> {
     let text = words(text);
     let same = |word: &String, name: &String| word == name || word.strip_suffix('s') == Some(name);
@@ -124,7 +141,8 @@ fn mentioned(text: &str, members: &[&Member]) -> Vec<i64> {
             }
             let full = text.windows(name.len()).position(|w| w.iter().zip(&name).all(|(w, n)| same(w, n)));
             let short = call_name(&name).and_then(|n| text.iter().position(|w| same(w, n)));
-            full.into_iter().chain(short).min().map(|at| (at, m.id))
+            let rank = own_rank(&name, members).and_then(|n| text.iter().position(|w| same(w, n)));
+            full.into_iter().chain(short).chain(rank).min().map(|at| (at, m.id))
         })
         .collect();
     found.sort_by_key(|(at, _)| *at);
@@ -454,6 +472,19 @@ mod tests {
         let mut open = g.clone();
         open[3].muted = false;
         assert_eq!(speakers(Mode::Auto, &open, "Wirt, Tom, Mira, Keller", &[]), [4, 2, 1]);
+    }
+
+    #[test]
+    fn a_rank_in_front_does_not_hide_the_name() {
+        let g = [member(1, "Mara Voss", false), member(2, "Kapitän Ilse Brandt", false), member(3, "Der Admiral", false)];
+        let auto = |text: &str| speakers(Mode::Auto, &g, text, &[]);
+        assert_eq!(auto("Ilse, wie viele Stufen hat der Turm?"), [2]);
+        assert_eq!(auto("Kapitän, wohin fahren wir?"), [2]);
+        assert_eq!(auto("Was meint der Admiral, Ilse?"), [3, 2]);
+        // Two of the same rank: the rank alone names neither, the longest silent one answers.
+        let two = [member(1, "Mara", false), member(2, "Kapitän Ilse", false), member(3, "Kapitän Jon", false)];
+        assert_eq!(speakers(Mode::Auto, &two, "Kapitän?", &[]), [1]);
+        assert_eq!(speakers(Mode::Auto, &two, "Jon?", &[]), [3]);
     }
 
     #[test]
