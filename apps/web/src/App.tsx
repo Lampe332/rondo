@@ -98,7 +98,9 @@ export function App() {
   const { library: loaded, loadError, loadLibrary, loadChats } = useLibrary();
   const { groups } = useGroups(loaded);
   const library = useMemo(() => withGroups(loaded, groups), [loaded, groups]);
-  const { engine, engineNote, info: engineInfo, switching, switchTo, waking, unloaded } = useEngine();
+  const { asked, engine, engineNote, info: engineInfo, switching, switchTo, waking, unloaded } = useEngine();
+  // Nothing to load or unload before a model is set up.
+  const hasModel = unloaded || engineInfo?.profile != null;
   const [toast, setToast] = useState<Toast | null>(null);
   const drafts = useKeptDrafts(cardDrafts); // unsaved card edits: "char:3", "chat:12"
   const [editing, setEditing] = useState<CharInfo | null>(null); // whose card the editor has loaded
@@ -391,14 +393,15 @@ export function App() {
     chatId: route.view === "chat" ? route.chatId : null,
     charId: route.view === "chat" ? (chat?.character.id ?? null) : route.view === "settings" || route.view === "chats" ? route.charId : null,
     model: modelName(engineInfo?.model),
-    engine: engineInfo?.managed ? { unloaded, setLoaded: (load) => void toggleModel(load) } : null,
+    engine: engineInfo?.managed && hasModel ? { unloaded, setLoaded: (load) => void toggleModel(load) } : null,
   });
 
   const known = (id: number) => library?.characters.find((c) => c.id === id) ?? null;
   // The library is refreshed on every change, so prefer its entry over the snapshot in a view.
   const freshInfo = (info: CharInfo) => known(info.id) ?? info;
   // The model is not there and the app says why: show that instead of a hopeful "startet".
-  const engineLabel = !online
+  const linked = online && asked;
+  const engineLabel = !linked
     ? t("shell.engine.connecting")
     : switching
       ? t("shell.engine.switching")
@@ -417,7 +420,7 @@ export function App() {
   };
   // The model as the start screen and the welcome tour show it.
   const engineView: EngineView = {
-    status: !online ? "connecting" : unloaded ? "idle" : switching || (engine === "offline" && !engineNote) ? "loading" : engine,
+    status: !linked ? "connecting" : unloaded ? "idle" : switching || (engine === "offline" && !engineNote) ? "loading" : engine,
     label: engineLabel,
     info: engineInfo,
   };
@@ -617,7 +620,7 @@ export function App() {
   };
   // The newest answer: measured in this window, else the library's, else what /engine says (the same
   // database value), so start screen and sidebar never disagree.
-  const status = { online, engine, engineNote, label: engineLabel, timings: newestTimings(last, library) ?? engineInfo?.last_timings ?? null, info: engineInfo, switching, switchTo, unloaded };
+  const status = { online: linked, engine, engineNote, label: engineLabel, timings: newestTimings(last, library) ?? engineInfo?.last_timings ?? null, info: engineInfo, switching, switchTo, unloaded };
   const persona = { personas, activePersona, onActivate: (id: number) => void activatePersona(id) };
   return (
     // Phones show the two destinations as a bottom bar on the top-level screens only.
@@ -633,7 +636,7 @@ export function App() {
           here={here}
           status={status}
           onSearch={() => setPalette("")}
-          modelLoad={engineInfo?.managed && online && !switching ? { unloaded, onToggle: () => void toggleModel(unloaded) } : null}
+          modelLoad={engineInfo?.managed && hasModel && online && !switching ? { unloaded, onToggle: () => void toggleModel(unloaded) } : null}
           {...persona}
         />
       )}

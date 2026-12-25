@@ -15,6 +15,8 @@ export function useEngine() {
   // The server's note (a code), put in words at each render so it follows the app's language.
   const [note, setNote] = useState<EngineNote | null>(null);
   const [info, setInfo] = useState<EngineInfo | null>(null);
+  // The first poll came back (or failed): before it nothing is known, so nothing may be claimed.
+  const [asked, setAsked] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [switchTo, setSwitchTo] = useState<number | null>(null); // the profile a switch goes to
   // An unloaded model is on its way up again (a message or "Laden"), until it is ready or gives up.
@@ -63,6 +65,7 @@ export function useEngine() {
         if (next !== "ready") s.sawDown = true;
         else if (s.sawDown || Date.now() - s.since > SWITCH_MAX_MS) endSwitch();
       }
+      setAsked(true);
       setEngine(next);
       setNote(nextNote);
       if (got) setInfo(got);
@@ -97,5 +100,5 @@ export function useEngine() {
   );
   useModelNews(onNews);
 
-  return { engine, engineNote: engineNoteText(note), info, switching, switchTo, waking, unloaded: info?.unloaded ?? false };
+  return { asked, engine, engineNote: engineNoteText(note), info, switching, switchTo, waking, unloaded: info?.unloaded ?? false };
 }

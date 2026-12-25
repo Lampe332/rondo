@@ -47,7 +47,7 @@ export function StatusPill({ online, engine, engineNote, label, timings, info, s
   const title = idle
     ? t("shell.pill.unloadedTitle")
     : [name && file && !file.startsWith(name) ? `${name}\n${file}` : name, engineNote].filter(Boolean).join("\n");
-  const dot = !online ? "offline" : idle ? "idle" : problem ? "offline" : switching || (engine === "offline" && !engineNote) ? "loading" : engine;
+  const dot = !online ? (info ? "offline" : "idle") : idle ? "idle" : problem ? "offline" : switching || (engine === "offline" && !engineNote) ? "loading" : engine;
   return (
     <span className="status-pill" role="status" title={title || undefined}>
       <i className={`dot ${dot}`} />

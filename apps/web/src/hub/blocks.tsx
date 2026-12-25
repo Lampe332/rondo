@@ -306,7 +306,7 @@ export function GoOn() {
 export function EngineFigure({ engine }: { engine: EngineView }) {
   return (
     <span className="engine-fig">
-      <i className={`dot ${engine.status === "connecting" ? "offline" : engine.status}`} />
+      <i className={`dot ${engine.status === "connecting" ? (engine.info ? "offline" : "idle") : engine.status}`} />
       {engine.label}
     </span>
   );

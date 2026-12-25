@@ -150,7 +150,7 @@ export function ModelStrip({ engine, timings }: { engine: EngineView; timings: T
   return (
     <section className={`hx-strip${calm ? " calm" : ""}`} aria-label={t("system.hub.model")}>
       <a className="hx-strip-open" href="#/settings/model" title={calm && profile ? (profile.measured ? t("shell.pill.measuredTitle") : t("shell.pill.estimatedTitle")) : undefined} data-log-label="Modell öffnen">
-        <i className={`dot ${DOT[state.kind]}`} />
+        <i className={`dot ${state.kind === "connecting" && !engine.info ? "idle" : DOT[state.kind]}`} />
         <span className="hx-strip-text">
           <b>{calm && name ? name : state.title}</b>
           <span className="num">
