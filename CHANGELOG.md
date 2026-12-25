@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 — 25.12.2026
+## 0.3.0 — 26.12.2026
 
 - 📝 Install: close Lorelamp first, then run `Rondo-0.3.0-setup.exe`. It takes the place of Lorelamp. Should Lorelamp still be listed under "Apps" in Windows afterwards, uninstall it there. Your data stays either way, it lives in `%APPDATA%\rp-app`
 - 📝 Android: there is no new phone app this time. Keep using `Lorelamp-0.2.0.apk` from the [0.2.0 release](https://github.com/Lampe332/rondo/releases/tag/v0.2.0), the connection to the PC has not changed
