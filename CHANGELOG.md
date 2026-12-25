@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — 25.12.2026
 
-- 🎉 New name: Lorelamp is now called Rondo, with a new icon: a ring drawn in one stroke. Inside the app it takes the colour of your theme. Your characters, chats, settings and paired phones stay as they are
-- 📝 Install: the installer replaces an installed Lorelamp and its shortcuts. If the app started with Windows before, it still does. The Android app updates in place
+- 📝 Install: close Lorelamp first, then run `Rondo-0.3.0-setup.exe`. It takes the place of Lorelamp. Should Lorelamp still be listed under "Apps" in Windows afterwards, uninstall it there. Your data stays either way, it lives in `%APPDATA%\rp-app`
+- 📝 Android: there is no new phone app this time. Keep using `Lorelamp-0.2.0.apk` from the [0.2.0 release](https://github.com/Lampe332/rondo/releases/tag/v0.2.0), the connection to the PC has not changed
+- 📝 Beta: Rondo is not signed yet, so Windows SmartScreen warns on the first start. Click "More info", then "Run anyway"
+- 🎉 New name: Lorelamp is now called Rondo, with a new icon: a ring drawn in one stroke. Inside the app it takes the colour of your theme. Your characters, chats and settings stay as they are
 - 🎉 Group chats: put several characters into one chat. They answer in turn, by themselves or when you tap them. You can mute, add, remove and reorder them at any time
 - 🎉 Lorebooks: collect facts about places, people and things. An entry goes to the character when one of its keywords comes up. Import from and export to SillyTavern, test a sentence, and switch books on per character, per chat or for every chat. A lorebook inside a character card works too
 - 🎉 Memory: when a chat gets too long for the model, Rondo writes a summary of the older part. You can edit it, add facts the character always knows, and give a stage direction that steers the next replies without showing up in the chat

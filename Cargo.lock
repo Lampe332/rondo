@@ -1588,7 +1588,7 @@ checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 
 [[package]]
 name = "hw"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "windows",
 ]
@@ -3205,7 +3205,7 @@ dependencies = [
 
 [[package]]
 name = "rp-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -3218,7 +3218,7 @@ dependencies = [
 
 [[package]]
 name = "rp-desktop"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rp-server",
  "serde",
@@ -3231,7 +3231,7 @@ dependencies = [
 
 [[package]]
 name = "rp-mobile"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "if-addrs",
  "reqwest 0.12.28",
@@ -3247,7 +3247,7 @@ dependencies = [
 
 [[package]]
 name = "rp-models"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "futures-util",
@@ -3263,7 +3263,7 @@ dependencies = [
 
 [[package]]
 name = "rp-server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
