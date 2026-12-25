@@ -137,10 +137,12 @@ type ListProps = {
   autoFocus?: boolean;
   /** The command line on the start screen: the results open under it while it has the focus. */
   inline?: boolean;
+  /** Enter was pressed before the window was there. */
+  enter?: boolean;
 };
 
 /** The field and its list of results, driven by the keyboard (arrows, Enter, Escape). */
-function CommandList({ commands, query, setQuery, onDone, placeholder, autoFocus, inline }: ListProps) {
+function CommandList({ commands, query, setQuery, onDone, placeholder, autoFocus, inline, enter = false }: ListProps) {
   const prepared = useMemo(() => new Map(commands.map((c) => [c.id, prepare(c.label, c.keywords, c.loose)])), [commands]);
   const stepChosen = commands.some((c) => c.fills && fold(query).text.startsWith(fold(c.fills).text));
   const chatHits = useChatHits(query, stepChosen);
@@ -176,6 +178,20 @@ function CommandList({ commands, query, setQuery, onDone, placeholder, autoFocus
     onDone();
   };
 
+  // An Enter that came before the actions were loaded runs the first hit as soon as they are there.
+  const [waiting, setWaiting] = useState(enter);
+  const first = flat[0];
+  const ready = commands.length > 0;
+  useEffect(() => {
+    if (!waiting || !ready) return;
+    // After the window's own effects: on a phone it first has to add its step to the history.
+    const timer = window.setTimeout(() => {
+      setWaiting(false);
+      if (first) run(first.c);
+    });
+    return () => window.clearTimeout(timer);
+  });
+
   const onKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
@@ -192,6 +208,7 @@ function CommandList({ commands, query, setQuery, onDone, placeholder, autoFocus
       e.preventDefault();
       const h = flat[active];
       if (h) run(h.c);
+      else if (commands.length === 0) setWaiting(true);
     } else if (e.key === "Escape") {
       e.preventDefault();
       if (query) setQuery("");
@@ -356,7 +373,7 @@ function Examples({ onPick }: { onPick: (q: string) => void }) {
 }
 
 /** The quick actions window. Focus goes into the field and comes back where it was. */
-export function Palette({ commands, initial, onClose }: { commands: Command[]; initial: string; onClose: () => void }) {
+export function Palette({ commands, initial, enter, onClose }: { commands: Command[]; initial: string; enter: boolean; onClose: () => void }) {
   const [query, setQuery] = useState(initial);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
@@ -410,7 +427,7 @@ export function Palette({ commands, initial, onClose }: { commands: Command[]; i
           if (e.key === "Tab") e.preventDefault(); // the field keeps the focus; arrows move through the list
         }}
       >
-        <CommandList commands={listed} query={query} setQuery={setQuery} onDone={() => close()} placeholder={t("shell.pal.placeholder")} autoFocus />
+        <CommandList commands={listed} query={query} setQuery={setQuery} onDone={() => close()} placeholder={t("shell.pal.placeholder")} autoFocus enter={enter} />
       </div>
     </div>
   );

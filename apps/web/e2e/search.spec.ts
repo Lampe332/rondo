@@ -119,3 +119,17 @@ test("Suche: Lupe im Chat-Kopf und Strg K „Im Chat suchen“", async ({ page, 
   await palette(page).getByRole("option", { name: /Im Chat suchen/ }).click();
   await expect(field).toBeFocused();
 });
+
+test("Strg K: Enter vor dem fertigen Fenster geht nicht verloren", async ({ page, open }) => {
+  // The window comes in its own chunk; here it arrives late, after text and Enter were typed.
+  await page.route(/\/assets\/Palette-[^/]*\.js/, async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await open("/");
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("sillytavern");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#\/import$/);
+  await expect(palette(page)).toHaveCount(0);
+});

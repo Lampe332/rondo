@@ -105,6 +105,7 @@ export function App() {
   const [pendingTheme, setPendingTheme] = useState<ThemeId | null>(null); // chosen here, not yet saved
   const [pendingLayout, setPendingLayout] = useState<HomeLayoutId | null>(null);
   const [palette, setPalette] = useState<string | null>(null); // open quick actions: the text they start with
+  const [paletteEnter, setPaletteEnter] = useState(false); // Enter was pressed before their window was there
   const [pendingPersona, setPendingPersona] = useState<number | null>(null); // switched to here, not yet confirmed
   const chatId = route.view === "chat" ? route.chatId : null;
   const toastText = useCallback((text: string) => setToast({ text }), []);
@@ -335,15 +336,18 @@ export function App() {
   }, []);
 
   // The quick actions window comes in its own chunk. What is typed between Ctrl+K and the moment the
-  // window is on screen is kept and becomes its starting text, so no letter is lost while it loads.
+  // window is on screen is kept and becomes its starting text, so no letter is lost while it loads;
+  // an Enter is kept as well and runs the first hit.
   const paletteOpen = palette !== null;
   useEffect(() => {
     if (!paletteOpen) return;
+    setPaletteEnter(false);
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector(".cmd-dialog")) return; // the window is there: its field takes the keys
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       if (e.key === "Escape") setPalette(null);
       else if (e.key === "Backspace") setPalette((p) => p && p.slice(0, -1));
+      else if (e.key === "Enter") setPaletteEnter(true);
       else if (e.key.length === 1) setPalette((p) => (p ?? "") + e.key);
       else return;
       e.preventDefault();
@@ -659,7 +663,7 @@ export function App() {
 
       {palette !== null && (
         <Suspense fallback={null}>
-          <Palette commands={commands} initial={palette} onClose={() => setPalette(null)} />
+          <Palette commands={commands} initial={palette} enter={paletteEnter} onClose={() => setPalette(null)} />
         </Suspense>
       )}
     </div>
