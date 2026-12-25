@@ -1,6 +1,8 @@
 /* The card builder (#/chars/new). Prefix cb-. Tokens only, so every theme works. */
 
-.cb-page { max-width: var(--page-narrow); display: grid; gap: 22px; padding-bottom: 0; }
+/* At least as tall as the window, so that the bar ends the page even on a short step. */
+.cb-page { max-width: var(--page-narrow); min-height: 100%; display: flex; flex-direction: column; gap: 22px; padding-bottom: 0; }
+.cb-page > * { min-width: 0; flex: none; }
 .cb-title h1 { min-width: 0; overflow-wrap: anywhere; }
 
 /* ---- the three steps: a real sequence, so they carry their numbers */
@@ -99,8 +101,9 @@
 }
 
 /* ---- the bar at the bottom */
+.cb-page > .cb-bar { margin-top: auto; }
 .cb-bar { flex-wrap: wrap; }
-.cb-bar > span { min-width: 0; flex: 1 1 auto; }
+.cb-bar > span { min-width: 0; flex: 1 1 200px; }
 
 /* ---- saved */
 .cb-done { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 28px clamp(24px, 3vw, 48px); align-items: center; padding: clamp(24px, 4vw, 56px) 0; }

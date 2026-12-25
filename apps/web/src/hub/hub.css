@@ -63,7 +63,12 @@
 
 /* ---------- New imports ---------- */
 .hx-fresh { display: grid; gap: 8px; min-width: 0; }
-.hx-fresh .hx-lines { margin-inline: -8px; }
+.hx-fresh .hx-lines { margin-inline: -8px; container-type: inline-size; }
+/* In a narrow panel the row keeps its name: the new chat is one round plus (its label names the figure). */
+@container (max-width: 400px) {
+  .hx-line .btn.sm.hx-new { width: 36px; padding: 0; border-radius: 999px; }
+  .hx-line .btn.sm.hx-new span { display: none; }
+}
 .classic-main .hx-fresh { margin-top: 36px; }
 .classic-main .hx-fresh:first-child { margin-top: 40px; }
 .dash-fresh { padding: 16px 18px 10px; border-radius: var(--radius-card); background: var(--glass, var(--surface)); }

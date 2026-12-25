@@ -90,7 +90,7 @@ export const commandsDe = {
   "cmd.char-tagline.keys": "kurztext kurzbeschreibung beschreibung untertitel zeile text unter karte bibliothek tagline andern eigener automatisch",
 
   // ---- settings: look, personas, hints
-  "cmd.set-theme.keys": "farbe farben theme themes design aussehen optik look stil dunkel dark darkmode nacht modus hintergrund skin",
+  "cmd.set-theme.keys": "farbe farben thema theme themes design aussehen optik look stil dunkel dark darkmode nacht modus hintergrund skin",
   "cmd.set-name": "Spielername",
   "cmd.set-name.keys": "name spieler heisse heissen nennen anrede user benutzer nutzer persona rufname vorname ich wer bin ich profil",
   "cmd.persona.pronouns": "Pronomen",
