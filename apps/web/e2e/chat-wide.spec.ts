@@ -175,6 +175,8 @@ test("Messenger breit auf dem Handy (375 px), im Aussehen des Chats gewählt", a
   expect(await look()).toEqual({});
   await shot(page, "nachher-panel-wide", info.project.name);
   await page.reload();
+  // The panel's step in the history (phone/back.ts) goes first, or it would cut the next page off.
+  await expect.poll(() => page.evaluate(() => history.state?.phStep ?? 0)).toBe(0);
   await checkWide(page, open, id);
   await shot(page, "nachher-wide-375", info.project.name);
 });

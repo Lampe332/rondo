@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent, type Pointer
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "../ui";
 import { inApp, onOtherDevice, RESCAN_URL } from "./shell";
+import "./back";
 import "./phone.css";
 
 type Row = { icon: IconName; name: string; note: string; href: string; log?: string };

@@ -3,8 +3,8 @@
 // none of it exists on screen. Needs no model answer.
 
 import { mkdirSync } from "node:fs";
-import { charId, setLayout, setTheme, token } from "./api";
-import { expect, isPhone, snap, test } from "./fixtures";
+import { charId, deleteChat, newChat, setLayout, setTheme, token } from "./api";
+import { expect, isPhone, openLook, snap, test } from "./fixtures";
 
 const SHOTS = process.env.RP_E2E_SHOTS;
 const shot = async (page: import("@playwright/test").Page, name: string) => {
@@ -190,4 +190,34 @@ test("Mehr in der Handy-App: zurück zur Suche im WLAN", async ({ page, theme })
   await shot(page, "p-mehr-app");
   await page.keyboard.press("Escape");
   await expect(sheet(page)).toHaveCount(0);
+});
+
+test("Zurück schließt am Handy das Fenster über dem Chat, nicht den Chat", async ({ page, open }) => {
+  test.skip(!isPhone(page), "a phone's back key");
+  const id = await newChat(await charId("Mara Voss"));
+  try {
+    await open("/chars");
+    await page.evaluate((chat) => (location.hash = `#/chat/${chat}`), id);
+    // The message field takes the focus as the chat opens and hides the button beside it until it lets go.
+    await expect(page.getByRole("heading", { name: "Mara Voss", level: 1 })).toBeVisible();
+    await expect
+      .poll(async () => {
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        return page.locator(".cv-panel-box:visible, .cv-panel-btn:visible").count();
+      })
+      .toBeGreaterThan(0);
+    await openLook(page);
+    const panel = page.getByRole("dialog", { name: "Zu diesem Chat" });
+    await expect(panel).toBeVisible();
+    await expect.poll(() => page.evaluate(() => history.state?.phStep ?? 0)).toBe(1);
+    await page.evaluate(() => history.back());
+    await expect(panel).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`#/chat/${id}$`));
+    // With nothing left on top, the next step back leaves the chat.
+    await expect.poll(() => page.evaluate(() => history.state?.phStep ?? 0)).toBe(0);
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(/#\/chars$/);
+  } finally {
+    await deleteChat(id);
+  }
 });
