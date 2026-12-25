@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Lampe332/rondo/releases"><img src="https://img.shields.io/badge/download-0.2.0%20beta-9fdcc0?style=flat-square&labelColor=0e372e" alt="Download the latest release"></a>
+  <a href="https://github.com/Lampe332/rondo/releases"><img src="https://img.shields.io/badge/download-0.3.0%20beta-9fdcc0?style=flat-square&labelColor=0e372e" alt="Download the latest release"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-9fdcc0?style=flat-square&labelColor=0e372e" alt="Windows 10 or 11">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-9fdcc0?style=flat-square&labelColor=0e372e" alt="License: AGPL-3.0"></a>
 </p>
@@ -35,14 +35,15 @@ Bring your character cards or build new ones. Rondo sets up [llama.cpp](https://
 ## What you can do
 
 - **Chat:** regenerate, continue, edit, rewind or branch off. Several layouts, six themes, 16 backgrounds or your own.
+- **Group chats:** several characters in one chat, answering by themselves or when you tap them.
+- **Lorebooks and memory:** facts that come up at the right moment, and a summary when a story gets too long for the model.
 - **Import:** cards as PNG, JSON or ZIP, links from Chub and RisuRealm, and your cards, personas and chats from SillyTavern.
 - **Build characters:** write one sentence and let the local model draft the rest.
 - **Find a model:** 55 roleplay models in the catalog, sorted for your PC and what you ask for.
 - **Personas:** who you play, for the whole app or a single chat.
 - **Languages:** English, German, Spanish and Russian, for the interface and the replies.
+- **Extras:** suggestions when you are stuck, replies read aloud, statistics.
 - **Safety net:** undo for deleted things, and a daily backup.
-
-**In the next version** (in this repository, not in the download yet): group chats, lorebooks, memory for long stories, reply suggestions, reading aloud and statistics.
 
 <details>
 <summary><b>More screenshots</b></summary>
@@ -68,13 +69,13 @@ Bring your character cards or build new ones. Rondo sets up [llama.cpp](https://
 
 ## Download
 
-Get it from the [release page](https://github.com/Lampe332/rondo/releases). Version 0.2.0 still carries the old name, Lorelamp.
+Get it from the [release page](https://github.com/Lampe332/rondo/releases). Rondo was called Lorelamp up to 0.2.0.
 
 | File | What it is |
 |---|---|
-| `Lorelamp-0.2.0-setup.exe` | Installer for Windows 10 and 11 (64-bit) |
-| `Lorelamp-0.2.0-portable.exe` | The same app without installing |
-| `Lorelamp-0.2.0.apk` | Phone remote for Android 7 or newer (64-bit ARM) |
+| `Rondo-0.3.0-setup.exe` | Installer for Windows 10 and 11 (64-bit) |
+| `Rondo-0.3.0-portable.exe` | The same app without installing |
+| [`Lorelamp-0.2.0.apk`](https://github.com/Lampe332/rondo/releases/tag/v0.2.0) | Phone remote for Android 7 or newer (64-bit ARM), still under the old name |
 | `SHA256SUMS.txt` | Checksums of the files |
 
 The app isn't signed yet, so Windows SmartScreen warns you. Click *More info*, then *Run anyway*.
