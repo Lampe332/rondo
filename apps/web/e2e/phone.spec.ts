@@ -59,7 +59,7 @@ test("Handy verbinden: QR-Code, Code, alle Handys trennen", async ({ page, open 
   expect(read?.data).toBe(s.url);
   expect(s.url).toMatch(new RegExp(`^http://${s.ip!.replace(/\./g, "\\.")}:${s.port}/\\?token=[A-Za-z0-9]{32}$`));
   await expect(page.getByText(`${s.ip}:${s.port}`, { exact: true })).toBeVisible();
-  await expect(page.getByText("Handy und PC im selben WLAN; beim ersten Mal fragt Windows nach der Firewall – erlauben.")).toBeVisible();
+  await expect(page.getByText("Handy und PC im selben WLAN; beim ersten Mal fragt Windows nach der Firewall: erlauben.")).toBeVisible();
 
   // The 6-digit code, and "Neuer Code" replaces it.
   const digits = page.locator("output.hv-digits");

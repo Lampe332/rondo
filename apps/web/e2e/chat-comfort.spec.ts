@@ -160,16 +160,16 @@ test("Komfort: fertige Antwort im Hintergrund markiert den Titel, mit Ton und Mi
   await countSignals(page);
   const id = await freshChat();
   await open(`/chat/${id}`);
-  await expect(page).toHaveTitle("Lampion");
+  await expect(page).toHaveTitle("Rondo");
   // Away before sending: a short answer from the cache can be ready within a moment.
   await goAway(page);
   await send(page, "Antworte nur mit einem Wort: Ja.");
-  await expect(page).toHaveTitle("● Lampion", { timeout: 150_000 });
+  await expect(page).toHaveTitle("● Rondo", { timeout: 150_000 });
   expect(await signals(page)).toEqual({ tones: 2, notes: 1 });
 
   // Back on the page: the mark goes.
   await comeBack(page);
-  await expect(page).toHaveTitle("Lampion");
+  await expect(page).toHaveTitle("Rondo");
 });
 
 test("Komfort: Schalter aus, dann kein Hinweis; über Strg K zu finden", async ({ page, open }) => {
@@ -201,6 +201,6 @@ test("Komfort: Schalter aus, dann kein Hinweis; über Strg K zu finden", async (
   await send(page, "Antworte nur mit einem Wort: Ja.");
   await expect(sendButton(page)).toBeVisible({ timeout: 150_000 });
   await expect(theirs(page).last().getByRole("button", { name: "Text kopieren" })).toBeVisible();
-  await expect(page).toHaveTitle("Lampion");
+  await expect(page).toHaveTitle("Rondo");
   expect((await signals(page)).tones).toBe(0);
 });

@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Lampion does not work as it should.
+description: Something in Rondo does not work as it should.
 labels: ["bug"]
 body:
   - type: markdown
@@ -26,7 +26,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Lampion version
+      label: Rondo version
       description: The number of the release you downloaded (or the commit, if you built it yourself).
       placeholder: "0.1.0"
     validations:
@@ -74,7 +74,7 @@ body:
     attributes:
       label: Activity log
       description: |
-        In the app: Settings → Logs → Export. Attach the `lampion-logs-….txt` file here (drag it into this field).
+        In the app: Settings → Logs → Export. Attach the `rondo-logs-….txt` file here (drag it into this field).
         It holds clicks, screens and errors, never message or card text.
     validations:
       required: false

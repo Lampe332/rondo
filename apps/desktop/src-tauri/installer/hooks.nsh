@@ -1,8 +1,8 @@
 ; Installer hooks (tauri.conf.json, bundle.windows.nsis.installerHooks).
 ;
 ; The app was called Lorelamp up to 0.2.0. Tauri derives the install folder, the entry under "Apps" and
-; the shortcuts from the product name, so without this an installed Lorelamp would stay beside Lampion.
-; Once Lampion is in place, the old version is removed with its own uninstaller, and what the user had
+; the shortcuts from the product name, so without this an installed Lorelamp would stay beside Rondo.
+; Once Rondo is in place, the old version is removed with its own uninstaller, and what the user had
 ; set up moves over: the desktop shortcut and "start with Windows". The data (%APPDATA%\rp-app and the
 ; browser data under org.rpapp.spike) belongs to both names and is not touched: the old uninstaller
 ; only deletes app data when its checkbox is ticked, and it runs silently here.

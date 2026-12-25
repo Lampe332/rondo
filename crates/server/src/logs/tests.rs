@@ -178,7 +178,7 @@ fn export_hides_the_token_and_the_home_folder() {
     let llama = vec![("llama-server.log".to_string(), Some(r"loading C:\Users\Tester\m.gguf".to_string()))];
     let text = export(&conn, &head, &llama, 60, Some(r"C:\Users\Tester"), token).unwrap();
 
-    assert!(text.starts_with("Lampion Aktivitäts-Log"));
+    assert!(text.starts_with("Rondo Aktivitäts-Log"));
     assert!(text.contains("Modell                 orion.gguf"));
     assert!(text.contains("2023-11-14 23:13:20.000  ERROR  engine/crash"));
     assert!(text.contains(r"~\\AppData\\Roaming\\rp-app\\llama-server.log"));

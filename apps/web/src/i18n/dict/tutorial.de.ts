@@ -4,7 +4,7 @@
 import type { Source } from "../types";
 
 export const tutorialDe = {
-  "tutorial.dialog": "Einführung in Lampion",
+  "tutorial.dialog": "Einführung in Rondo",
   "tutorial.later": "Später",
   "tutorial.back": "Zurück",
   "tutorial.skip": "Überspringen",
@@ -27,7 +27,7 @@ export const tutorialDe = {
   "tutorial.model.lead": "Das Modell schreibt, was deine Figuren sagen. Es läuft bei dir, ohne Konto und ohne Abo.",
   "tutorial.model.ready": "Eingerichtet: {name}",
   "tutorial.model.readySome": "Ein Modell ist eingerichtet.",
-  "tutorial.model.todo": "Lampion schlägt dir Modelle vor, die auf deinen PC passen. Ein Download dauert je nach Größe ein paar Minuten.",
+  "tutorial.model.todo": "Rondo schlägt dir Modelle vor, die auf deinen PC passen. Ein Download dauert je nach Größe ein paar Minuten.",
   "tutorial.model.atPc": "Das Modell richtest du am PC ein. Hier kannst du einfach weitermachen.",
 
   // ---- 2: a character

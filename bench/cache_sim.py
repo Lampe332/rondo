@@ -1,4 +1,4 @@
-"""Phase 0 measurement tool for Lampion.
+"""Phase 0 measurement tool for Rondo.
 
 Simulates a multi-turn roleplay chat against a running llama-server and records, per turn,
 how many prompt tokens had to be (re)processed vs. reused from the KV cache.

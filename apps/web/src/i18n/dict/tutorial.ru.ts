@@ -2,7 +2,7 @@ import type { Fully } from "../types";
 import type { tutorialDe } from "./tutorial.de";
 
 export const tutorialRu: Fully<typeof tutorialDe> = {
-  "tutorial.dialog": "Знакомство с Lampion",
+  "tutorial.dialog": "Знакомство с Rondo",
   "tutorial.later": "Позже",
   "tutorial.back": "Назад",
   "tutorial.skip": "Пропустить",
@@ -23,7 +23,7 @@ export const tutorialRu: Fully<typeof tutorialDe> = {
   "tutorial.model.lead": "Модель пишет реплики ваших персонажей. Она работает у вас, без аккаунта и подписки.",
   "tutorial.model.ready": "Настроено: {name}",
   "tutorial.model.readySome": "Модель уже настроена.",
-  "tutorial.model.todo": "Lampion предложит модели, которые подойдут вашему ПК. Скачивание займёт несколько минут, смотря по размеру.",
+  "tutorial.model.todo": "Rondo предложит модели, которые подойдут вашему ПК. Скачивание займёт несколько минут, смотря по размеру.",
   "tutorial.model.atPc": "Модель настраивается на самом ПК. Здесь можно просто идти дальше.",
 
   "tutorial.figure.title": "Добавьте персонажа",

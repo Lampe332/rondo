@@ -112,7 +112,7 @@ export function answerReady(chatId: number, name: string | null) {
   if (prefs.sound) chime();
   if (notificationState() !== "granted") return;
   try {
-    const n = new Notification(name ?? "Lampion", { body: t("chat.notify.done"), tag: "rp-answer", silent: true });
+    const n = new Notification(name ?? "Rondo", { body: t("chat.notify.done"), tag: "rp-answer", silent: true });
     n.onclick = () => {
       window.focus();
       location.hash = `#/chat/${chatId}`;

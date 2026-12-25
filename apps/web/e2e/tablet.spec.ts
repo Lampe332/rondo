@@ -160,7 +160,7 @@ for (const size of SIZES) {
       await rail(page).getByRole("button", { name: "Persona wechseln" }).tap();
       await expect(page.getByRole("menu", { name: "Persona wechseln" })).toBeVisible();
       await page.keyboard.press("Escape");
-      await rail(page).getByRole("link", { name: "Lampion, zum Start" }).tap();
+      await rail(page).getByRole("link", { name: "Rondo, zum Start" }).tap();
       await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
     });
 

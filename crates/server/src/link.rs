@@ -23,9 +23,9 @@ use crate::import::{self, FileResult, Prepared};
 use crate::imaging;
 use crate::store::NewItem;
 
-/// `Lampion/<version> (+https://github.com/Lampe332/lorelamp)`.
+/// `Rondo/<version> (+https://github.com/Lampe332/lorelamp)`.
 pub fn user_agent() -> String {
-    format!("Lampion/{} (+https://github.com/Lampe332/lorelamp)", env!("CARGO_PKG_VERSION"))
+    format!("Rondo/{} (+https://github.com/Lampe332/lorelamp)", env!("CARGO_PKG_VERSION"))
 }
 
 /// Whole request (connect, answer, body) of one fetch.
@@ -585,6 +585,6 @@ mod tests {
         assert!(allowed(&Url::parse("https://avatars.charhub.io/avatars/a/b/x.png").unwrap(), std::slice::from_ref(&ep.chub_images)));
         assert!(!allowed(&Url::parse("http://avatars.charhub.io/avatars/a/b/x.png").unwrap(), std::slice::from_ref(&ep.chub_images)));
         assert!(!allowed(&Url::parse("https://evil.example/x.png").unwrap(), &[ep.chub_images]));
-        assert!(user_agent().starts_with("Lampion/") && user_agent().ends_with("(+https://github.com/Lampe332/lorelamp)"));
+        assert!(user_agent().starts_with("Rondo/") && user_agent().ends_with("(+https://github.com/Lampe332/lorelamp)"));
     }
 }

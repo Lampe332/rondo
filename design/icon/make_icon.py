@@ -1,29 +1,27 @@
-"""Renders every Lampion icon from the drawings in design/icon/.
+"""Renders every Rondo icon from the drawings in design/icon/.
 
 Run from anywhere: python design/icon/make_icon.py [--web]
 Needs Pillow and Node with the dev dependencies of apps/desktop (`npm ci` there): the Tauri CLI makes the
 desktop set and rasterises the SVGs with resvg.
 
-The drawings, all 1024 units: a glowing paper lantern whose lowest strip runs into the tail of a speech
-bubble, on a petrol tile.
-- lampion.svg                  the app icon, for 96 px and more: rounded tile, corners transparent
-- lampion-48, -32, -24, -16    the same lantern with fewer and thicker lines, one cut per size (see cut())
-- lampion-full-bleed.svg       the field to the edges (Apple's touch icon, the phone rounds it)
-- lampion-maskable.svg         full bleed with the lantern inside the circle every mask keeps
+The drawings, all 1024 units: a mint ring drawn in one stroke whose end passes its beginning, on a fir green tile.
+- rondo.svg                  the app icon, for 96 px and more: rounded tile, corners transparent
+- rondo-48, -32, -24, -16    one drawing per small size (see cut()): 32 px and less have a thicker ring
+- rondo-full-bleed.svg       the field to the edges (Apple's touch icon, the phone rounds it)
+- rondo-maskable.svg         full bleed with the ring inside the circle every mask keeps
 - android-foreground, -background, -monochrome.svg   the layers of the adaptive icon (108 dp canvas)
-- lampion-mono, -mono-white    one colour, for print and dark grounds; no file is made from them
+- rondo-mono, -mono-white    one colour, for print and dark grounds; no file is made from them
 
 What is made from them:
-- Desktop (apps/desktop/src-tauri/icons/): `tauri icon` makes the full set from lampion.svg; only the files
+- Desktop (apps/desktop/src-tauri/icons/): `tauri icon` makes the full set from rondo.svg; only the files
   that already exist there are replaced. The smaller PNGs, every size in icon.ico and the 16 and 32 px
   entries of icon.icns come from the cut for their size.
 - Android (apps/mobile): the adaptive icon with its themed (monochrome) layer, the legacy mipmaps for
-  Android 7 (square and round) and the start page's logo: still (ui/lampion.svg) and swinging
-  (ui/lampion-lit.svg; the page picks it by prefers-reduced-motion, because a picture inside <img> does
-  not always see that setting).
+  Android 7 (square and round) and the start page's logo (ui/rondo.svg).
 - Web (apps/web/public): favicon.svg, favicon.ico, the manifest icons (192, 512, maskable 512) and Apple's
   touch icon. `--web` makes only these.
-All file icons are still; only the start page's logo moves.
+These files are always the original green. Inside the app the mark follows the colour theme: BrandMark in
+apps/web/src/ui.tsx with the tokens --mark-* in apps/web/src/style.css.
 """
 import shutil
 import subprocess
@@ -35,7 +33,7 @@ from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-MAIN = HERE / "lampion.svg"
+MAIN = HERE / "rondo.svg"
 ICONS = ROOT / "apps" / "desktop" / "src-tauri" / "icons"
 WEB = ROOT / "apps" / "web" / "public"
 MOBILE_UI = ROOT / "apps" / "mobile" / "ui"
@@ -49,15 +47,6 @@ ICNS_CUTS = {16: {"is32", "s8mk"}, 32: {"il32", "l8mk", "ic11"}}
 DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
 LEGACY_DP, ADAPTIVE_DP = 48, 108
 
-# The lantern swings from its cord (the BrandMark in apps/web/src/style.css has the same loop): transform
-# only, and nothing moves with reduced motion.
-LANTERN = '<rect x="519" y="0"'  # the cord: from here on the drawing is the lantern, before it the tile
-SWAY = """<style>
-    .sway { transform-origin: 526px 0; animation: sway 5s ease-in-out infinite; }
-    @keyframes sway { 0%, 100% { transform: rotate(-1.6deg); } 50% { transform: rotate(1.6deg); } }
-    @media (prefers-reduced-motion: reduce) { .sway { animation: none; } }
-  </style>"""
-
 
 # ---------- pictures ----------
 
@@ -65,7 +54,7 @@ def cut(size: int) -> Path:
     """The drawing for a picture of this many pixels."""
     if size >= 96:
         return MAIN
-    return HERE / f"lampion-{48 if size >= 48 else 32 if size > 24 else 24 if size > 16 else 16}.svg"
+    return HERE / f"rondo-{48 if size >= 48 else 32 if size > 24 else 24 if size > 16 else 16}.svg"
 
 
 def tauri_icon(src: Path, out: str, sizes=()):
@@ -104,14 +93,6 @@ def circle(img: Image.Image) -> Image.Image:
 def width(path: Path) -> int:
     with Image.open(path) as img:
         return img.size[0]
-
-
-def lit(svg: str) -> str:
-    """The app icon with the swinging lantern."""
-    if svg.count(LANTERN) != 1 or "</title>" not in svg:
-        raise SystemExit("make_icon: lampion.svg needs a <title> and the lantern's cord as its first shape after the tile")
-    svg = svg.replace(LANTERN, '<g class="sway">' + LANTERN, 1).replace("</svg>", "</g></svg>", 1)
-    return svg.replace("</title>", "</title>\n  " + SWAY, 1)
 
 
 # ---------- files ----------
@@ -185,7 +166,7 @@ def android():
     legacy = {dpi: round(LEGACY_DP * d) for dpi, d in DENSITIES.items()}
     layers = {n: draw(HERE / f"android-{n}.svg", full.values()) for n in ("foreground", "background", "monochrome")}
     square = app_icon(legacy.values())
-    field = draw(HERE / "lampion-maskable.svg", legacy.values())
+    field = draw(HERE / "rondo-maskable.svg", legacy.values())
     for dpi in DENSITIES:
         folder = RES / f"mipmap-{dpi}"
         save(layers["foreground"][full[dpi]], folder / "ic_launcher_foreground.png")
@@ -201,9 +182,7 @@ def android():
           '    <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n'
           '    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />\n'
           "</adaptive-icon>\n")
-    svg = MAIN.read_text(encoding="utf-8")
-    write(MOBILE_UI / "lampion.svg", svg)
-    write(MOBILE_UI / "lampion-lit.svg", lit(svg))
+    write(MOBILE_UI / "rondo.svg", MAIN.read_text(encoding="utf-8"))
 
 
 def web():
@@ -213,8 +192,8 @@ def web():
     save_ico({s: drawn[s] for s in FAVICON}, WEB / "favicon.ico")
     save(drawn[192], icons / "icon-192.png")
     save(drawn[512], icons / "icon-512.png")
-    save(draw(HERE / "lampion-maskable.svg", [512])[512].convert("RGB"), icons / "icon-maskable-512.png")
-    save(draw(HERE / "lampion-full-bleed.svg", [180])[180].convert("RGB"), icons / "apple-touch-icon.png")
+    save(draw(HERE / "rondo-maskable.svg", [512])[512].convert("RGB"), icons / "icon-maskable-512.png")
+    save(draw(HERE / "rondo-full-bleed.svg", [180])[180].convert("RGB"), icons / "apple-touch-icon.png")
 
 
 def main():

@@ -132,7 +132,7 @@ impl HfClient {
         &self.base
     }
 
-    /// The HTTP client of this crate (redirects by hand, `Lampion/<version>` user agent).
+    /// The HTTP client of this crate (redirects by hand, `Rondo/<version>` user agent).
     pub fn http(&self) -> &Client {
         &self.http
     }

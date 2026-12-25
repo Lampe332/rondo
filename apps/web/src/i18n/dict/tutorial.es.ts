@@ -2,7 +2,7 @@ import type { Fully } from "../types";
 import type { tutorialDe } from "./tutorial.de";
 
 export const tutorialEs: Fully<typeof tutorialDe> = {
-  "tutorial.dialog": "Primeros pasos en Lampion",
+  "tutorial.dialog": "Primeros pasos en Rondo",
   "tutorial.later": "Más tarde",
   "tutorial.back": "Atrás",
   "tutorial.skip": "Saltar",
@@ -23,7 +23,7 @@ export const tutorialEs: Fully<typeof tutorialDe> = {
   "tutorial.model.lead": "El modelo escribe lo que dicen tus personajes. Funciona en tu equipo, sin cuenta y sin suscripción.",
   "tutorial.model.ready": "Configurado: {name}",
   "tutorial.model.readySome": "Ya hay un modelo configurado.",
-  "tutorial.model.todo": "Lampion te sugiere modelos que caben en tu PC. La descarga tarda unos minutos, según el tamaño.",
+  "tutorial.model.todo": "Rondo te sugiere modelos que caben en tu PC. La descarga tarda unos minutos, según el tamaño.",
   "tutorial.model.atPc": "El modelo se configura en el PC. Aquí puedes seguir sin más.",
 
   "tutorial.figure.title": "Consigue un personaje",

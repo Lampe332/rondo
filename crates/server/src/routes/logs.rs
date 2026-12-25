@@ -142,7 +142,7 @@ pub(super) async fn export_logs(
         Ok(logs::export(&conn, &head, &llama, tz, logs::home_dir().as_deref(), &token)?.replace(&*lan_token, "<token>"))
     })
     .await??;
-    let name = format!("lampion-logs-{}.txt", logs::file_stamp(logs::now_ms(), tz));
+    let name = format!("rondo-logs-{}.txt", logs::file_stamp(logs::now_ms(), tz));
     Ok((
         [
             (header::CONTENT_TYPE, "text/plain; charset=utf-8".to_string()),

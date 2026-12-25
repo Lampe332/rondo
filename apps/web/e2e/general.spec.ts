@@ -311,7 +311,7 @@ test("Automatische Sicherung: täglich, wöchentlich oder aus, mit dem nächsten
   await pick.selectOption({ label: "Aus" });
   await expect.poll(async () => (await general()).backup_rhythm).toBe("off");
   expect((await general()).backup_next_ms).toBeNull();
-  await expect(next).toContainText("Lampion sichert nicht mehr von selbst.");
+  await expect(next).toContainText("Rondo sichert nicht mehr von selbst.");
   // The backups themselves are one click away.
   await page.getByRole("link", { name: "Sicherungen ansehen" }).click();
   await expect(page).toHaveURL(/#\/settings\/backups$/);
@@ -320,7 +320,7 @@ test("Automatische Sicherung: täglich, wöchentlich oder aus, mit dem nächsten
 /** The autostart entry in the scratch key, as Windows would read it ("" when there is none). */
 function runEntry(): string {
   try {
-    const out = execFileSync("reg", ["query", `HKCU\\${autostartKey}`, "/v", "Lampion"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const out = execFileSync("reg", ["query", `HKCU\\${autostartKey}`, "/v", "Rondo"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     return /REG_SZ\s+(.*)/.exec(out)?.[1].trim() ?? "";
   } catch {
     return "";

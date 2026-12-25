@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Creates (or replaces) the shortcut "Lampion.lnk" that starts the release EXE with Lampion's icon.
+  Creates (or replaces) the shortcut "Rondo.lnk" that starts the release EXE with Rondo's icon.
 
 .DESCRIPTION
   Every path defaults to this repository, so nothing personal is written here:
@@ -9,9 +9,9 @@
   The icon file is used rather than the EXE's own icon: Windows keeps an EXE's old icon in its
   cache, a file named in the shortcut is read fresh.
 
-  -RemoveOld deletes the old shortcuts "RP-App.lnk" and "Lorelamp.lnk" in the same folder.
+  -RemoveOld deletes the old shortcuts "RP-App.lnk", "Lorelamp.lnk" and "Lampion.lnk" in the same folder.
   -ResetNameCache forgets the name Windows remembers for the EXE (shell MuiCache in HKCU): the
-  firewall prompt and other shell dialogs then read "Lampion" from the EXE again instead of an old
+  firewall prompt and other shell dialogs then read "Rondo" from the EXE again instead of an old
   "rp-app". Only entries for this EXE's path are removed.
 
 .EXAMPLE
@@ -24,7 +24,7 @@ param(
     [string]$Folder = [Environment]::GetFolderPath('Desktop'),
     [string]$Exe = (Join-Path $PSScriptRoot '..\target\release\rp-desktop.exe'),
     [string]$Icon = (Join-Path $PSScriptRoot '..\apps\desktop\src-tauri\icons\icon.ico'),
-    [string]$Name = 'Lampion',
+    [string]$Name = 'Rondo',
     [switch]$RemoveOld,
     [switch]$ResetNameCache
 )
@@ -42,13 +42,13 @@ $lnk = $shell.CreateShortcut($path)
 $lnk.TargetPath = $Exe
 $lnk.WorkingDirectory = Split-Path $Exe
 $lnk.IconLocation = "$Icon,0"
-$lnk.Description = 'Lampion'
+$lnk.Description = 'Rondo'
 $lnk.Save()
 Write-Output "shortcut: $path -> $Exe (icon $Icon)"
 
 if ($RemoveOld) {
-    # The names the app had before.
-    foreach ($file in 'RP-App.lnk', 'Lorelamp.lnk') {
+    # The names the app had before (Lampion only in unreleased builds).
+    foreach ($file in 'RP-App.lnk', 'Lorelamp.lnk', 'Lampion.lnk') {
         $old = Join-Path $Folder $file
         if ($old -ne $path -and (Test-Path -LiteralPath $old)) {
             Remove-Item -LiteralPath $old

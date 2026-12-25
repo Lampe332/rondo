@@ -6,7 +6,7 @@
   <!-- Dark in both system themes: the app's window and its system bars are always dark (MainActivity). -->
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#09090b">
-  <title>Lampion</title>
+  <title>Rondo</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-view="load">
@@ -26,22 +26,22 @@
   </svg>
 
   <main class="view" data-name="load" aria-live="polite">
-    <picture><source srcset="lampion-lit.svg" media="(prefers-reduced-motion: no-preference)"><img class="logo breathe" src="lampion.svg" alt="" width="88" height="88"></picture>
+    <img class="logo breathe" src="rondo.svg" alt="" width="88" height="88">
     <p class="quiet" id="load-text" data-i18n="load.connecting">Verbinde …</p>
   </main>
 
   <main class="view" data-name="start">
     <header class="hero">
-      <picture><source srcset="lampion-lit.svg" media="(prefers-reduced-motion: no-preference)"><img class="logo" src="lampion.svg" alt="" width="96" height="96"></picture>
-      <h1>Lampion</h1>
-      <p class="lead" data-i18n="start.lead">Dein PC schreibt die Geschichte, hier liest du sie. Verbinde das Handy mit Lampion im selben WLAN.</p>
+      <img class="logo" src="rondo.svg" alt="" width="96" height="96">
+      <h1>Rondo</h1>
+      <p class="lead" data-i18n="start.lead">Dein PC schreibt die Geschichte, hier liest du sie. Verbinde das Handy mit Rondo im selben WLAN.</p>
     </header>
 
     <div class="msg" hidden><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg><p id="start-msg" role="alert"></p></div>
 
     <p class="where">
       <svg class="ic" aria-hidden="true"><use href="#i-pc"/></svg>
-      <span><span data-i18n="start.where">Am PC in Lampion öffnen:</span><b><span data-i18n="start.where.settings">Einstellungen</span> <i aria-hidden="true">›</i> <span data-i18n="start.where.phone">Handy verbinden</span></b></span>
+      <span><span data-i18n="start.where">Am PC in Rondo öffnen:</span><b><span data-i18n="start.where.settings">Einstellungen</span> <i aria-hidden="true">›</i> <span data-i18n="start.where.phone">Handy verbinden</span></b></span>
     </p>
 
     <div class="actions">
@@ -84,7 +84,7 @@
           <legend data-i18n="code.pc">Dein PC</legend>
           <button type="button" class="link" id="search-again" hidden><svg class="ic" aria-hidden="true"><use href="#i-redo"/></svg><span data-i18n="code.searchAgain">Nochmal suchen</span></button>
         </div>
-        <p class="searching" id="search-state" aria-live="polite" data-i18n="code.searching">Suche Lampion im WLAN …</p>
+        <p class="searching" id="search-state" aria-live="polite" data-i18n="code.searching">Suche Rondo im WLAN …</p>
         <div id="pcs" class="list"></div>
         <label class="pick" id="manual-pick" hidden>
           <input type="radio" name="pc" value="" id="manual-radio">
@@ -120,13 +120,13 @@
 
   <main class="view" data-name="down">
     <header class="hero">
-      <picture><source srcset="lampion-lit.svg" media="(prefers-reduced-motion: no-preference)"><img class="logo dim" src="lampion.svg" alt="" width="80" height="80"></picture>
+      <img class="logo dim" src="rondo.svg" alt="" width="80" height="80">
       <h1 data-i18n="down.title">PC nicht erreichbar</h1>
-      <p class="lead" data-i18n="down.lead">Lampion auf deinem PC antwortet gerade nicht. Meist liegt es an einem dieser Punkte:</p>
+      <p class="lead" data-i18n="down.lead">Rondo auf deinem PC antwortet gerade nicht. Meist liegt es an einem dieser Punkte:</p>
     </header>
     <ul class="checks">
       <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="down.on">Der PC ist an und nicht im Standby</span></li>
-      <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="down.open">Lampion ist am PC geöffnet</span></li>
+      <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="down.open">Rondo ist am PC geöffnet</span></li>
       <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="down.wifi">Handy und PC sind im selben WLAN</span></li>
       <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="down.switch">„Handy verbinden“ ist eingeschaltet</span></li>
     </ul>
@@ -140,9 +140,9 @@
   <!-- A lorelamp://connect link opened from another app or a web page: only connects after a yes. -->
   <main class="view" data-name="offer">
     <header class="hero">
-      <picture><source srcset="lampion-lit.svg" media="(prefers-reduced-motion: no-preference)"><img class="logo" src="lampion.svg" alt="" width="80" height="80"></picture>
+      <img class="logo" src="rondo.svg" alt="" width="80" height="80">
       <h1 data-i18n="offer.title">Mit diesem PC verbinden?</h1>
-      <p class="lead" data-i18n="offer.lead">Ein Link will Lampion mit einem PC verbinden. Sag nur Ja, wenn du ihn selbst geöffnet hast und den PC kennst.</p>
+      <p class="lead" data-i18n="offer.lead">Ein Link will Rondo mit einem PC verbinden. Sag nur Ja, wenn du ihn selbst geöffnet hast und den PC kennst.</p>
     </header>
     <p class="where">
       <svg class="ic" aria-hidden="true"><use href="#i-pc"/></svg>

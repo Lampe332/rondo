@@ -184,8 +184,8 @@ async fn chub_link_imports_card_with_picture() {
     // Exactly two requests (card, picture), with the honest user agent and the documented query.
     let seen = site.seen.lock().unwrap().clone();
     assert_eq!(seen.len(), 2, "{seen:?}");
-    assert!(seen[0].starts_with("/api/characters/rp-app/mara-voss-0001?full=true Lampion/"), "{seen:?}");
-    assert!(seen[1].starts_with("/avatars/rp-app/mara-voss-0001/chara_card_v2.png? Lampion/"), "{seen:?}");
+    assert!(seen[0].starts_with("/api/characters/rp-app/mara-voss-0001?full=true Rondo/"), "{seen:?}");
+    assert!(seen[1].starts_with("/avatars/rp-app/mara-voss-0001/chara_card_v2.png? Rondo/"), "{seen:?}");
     assert!(seen.iter().all(|l| l.ends_with("(+https://github.com/Lampe332/lorelamp)")));
 
     // The same link again is a duplicate (same import path as files).
@@ -205,7 +205,7 @@ async fn risu_link_imports_card_with_picture() {
     assert!(s.has_picture(id).await);
     let seen = site.seen.lock().unwrap().clone();
     assert_eq!(seen.len(), 1, "{seen:?}");
-    assert!(seen[0].starts_with(&format!("/api/v1/download/png-v3/{RISU_ID}?non_commercial=true Lampion/")), "{seen:?}");
+    assert!(seen[0].starts_with(&format!("/api/v1/download/png-v3/{RISU_ID}?non_commercial=true Rondo/")), "{seen:?}");
 }
 
 #[tokio::test]

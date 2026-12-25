@@ -1,4 +1,4 @@
-// Start page of the Android app: find Lampion on a PC, then hand the WebView over to it.
+// Start page of the Android app: find Rondo on a PC, then hand the WebView over to it.
 // Everything that touches the network or checks an address lives in the Rust part.
 'use strict';
 
@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 
 // Error codes from the Rust part (link.rs `Fail`) and of the camera, in the phone's language (i18n.js).
 const ERRORS = new Set(['not_a_link', 'not_http', 'not_local', 'no_token', 'bad_address', 'bad_code', 'unreachable',
-  'not_lampion', 'token_rejected', 'wrong_code', 'too_many', 'lan_off', 'storage', 'camera']);
+  'not_rondo', 'token_rejected', 'wrong_code', 'too_many', 'lan_off', 'storage', 'camera']);
 const sentence = (code) => t(ERRORS.has(code) ? `err.${code}` : 'err.other');
 
 /** How deep a view lies, so going on slides one way and going back the other. */

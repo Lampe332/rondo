@@ -1,6 +1,6 @@
 [package]
 name = "rp-mobile"
-description = "Lampion for Android: connects to Lampion on a PC in the same network and shows its interface"
+description = "Rondo for Android: connects to Rondo on a PC in the same network and shows its interface"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

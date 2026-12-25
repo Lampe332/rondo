@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 /// The user's autostart programs (below `HKEY_CURRENT_USER`).
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// The value's name: how the entry shows in the Task Manager's autostart list.
-const VALUE: &str = "Lampion";
+const VALUE: &str = "Rondo";
 /// The value's name while the app was called Lorelamp (up to 0.2.0); see [`take_over`].
 const OLD_VALUE: &str = "Lorelamp";
 /// Where Windows keeps the switches of the Task Manager's autostart list, by the same value names.
@@ -228,13 +228,13 @@ mod tests {
 
     #[test]
     fn command_line_round_trip() {
-        let exe = Path::new(r"C:\Program Files\Lampion\app.exe");
-        assert_eq!(command(exe, false), r#""C:\Program Files\Lampion\app.exe""#);
-        assert_eq!(command(exe, true), r#""C:\Program Files\Lampion\app.exe" --minimized"#);
+        let exe = Path::new(r"C:\Program Files\Rondo\app.exe");
+        assert_eq!(command(exe, false), r#""C:\Program Files\Rondo\app.exe""#);
+        assert_eq!(command(exe, true), r#""C:\Program Files\Rondo\app.exe" --minimized"#);
         assert_eq!(read(&command(exe, false), exe), State { on: true, minimized: false });
         assert_eq!(read(&command(exe, true), exe), State { on: true, minimized: true });
         // Case does not matter in Windows paths; another program's entry is not ours.
-        assert_eq!(read(r#""c:\program files\lampion\APP.EXE""#, exe), State { on: true, minimized: false });
+        assert_eq!(read(r#""c:\program files\rondo\APP.EXE""#, exe), State { on: true, minimized: false });
         assert_eq!(read(r#""D:\old\app.exe" --minimized"#, exe), State::default());
         assert_eq!(read("", exe), State::default());
         assert_eq!(read(r"C:\unquoted\app.exe", exe), State::default());
@@ -242,12 +242,12 @@ mod tests {
 
     #[test]
     fn old_name_is_taken_over() {
-        let exe = Path::new(r"C:\Apps\Lampion\app.exe");
+        let exe = Path::new(r"C:\Apps\Rondo\app.exe");
         let new = |old, new| taken_over(old, new, exe);
         assert_eq!(new(None, None), None);
         assert_eq!(new(Some(r#""C:\Old\app.exe""#), None), Some(command(exe, false)));
         assert_eq!(new(Some(r#""C:\Old\app.exe" --minimized"#), None), Some(command(exe, true)));
-        assert_eq!(new(Some(r#""C:\Old\app.exe""#), Some(r#""C:\Apps\Lampion\app.exe" --minimized"#)), None, "the new entry wins");
+        assert_eq!(new(Some(r#""C:\Old\app.exe""#), Some(r#""C:\Apps\Rondo\app.exe" --minimized"#)), None, "the new entry wins");
     }
 
     #[test]
@@ -262,7 +262,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn registry_value_is_written_read_and_removed() {
-        let key = format!(r"Software\Lampion-test\autostart-{}", std::process::id());
+        let key = format!(r"Software\Rondo-test\autostart-{}", std::process::id());
         assert_eq!(sys::get(&key, VALUE), None);
         sys::put(&key, VALUE, r#""C:\x y\app.exe" --minimized"#).unwrap();
         assert_eq!(sys::get(&key, VALUE).as_deref(), Some(r#""C:\x y\app.exe" --minimized"#));
@@ -280,7 +280,7 @@ mod tests {
         assert_eq!((sys::get(&key, OLD_VALUE), sys::get_bytes(&approved, OLD_VALUE)), (None, None));
         // Tidy up: the scratch key, then its parent (which only goes when it is empty).
         use windows_sys::Win32::System::Registry::{RegDeleteKeyW, HKEY_CURRENT_USER};
-        for k in [approved.as_str(), key.as_str(), r"Software\Lampion-test"] {
+        for k in [approved.as_str(), key.as_str(), r"Software\Rondo-test"] {
             let wide: Vec<u16> = k.encode_utf16().chain(std::iter::once(0)).collect();
             // SAFETY: a null-terminated name of a key this test made.
             unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, wide.as_ptr()) };

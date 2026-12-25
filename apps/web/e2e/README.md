@@ -57,7 +57,7 @@ purpose back.
 
 `general.spec.ts` (Q2, settings tab "Allgemein") needs `RP_E2E_DATA` (it fills chats and compares the
 data folder's path). "Mit Windows starten" writes into the registry: start the server with
-`RP_AUTOSTART_KEY` set to a scratch key below `HKEY_CURRENT_USER` (e.g. `Software\Lampion-e2e\Run`)
+`RP_AUTOSTART_KEY` set to a scratch key below `HKEY_CURRENT_USER` (e.g. `Software\Rondo-e2e\Run`)
 and run the tests with the same key in `RP_E2E_AUTOSTART_KEY`; the test skips itself without it and
 refuses the real `Run` key. The data folder test opens one real Explorer window (project
 `desktop-graphit` only) and closes it again. Sending with Ctrl + Enter needs a model that answers and

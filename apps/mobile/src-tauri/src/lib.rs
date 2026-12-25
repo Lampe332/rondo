@@ -1,4 +1,4 @@
-//! Lampion for Android. The app does one thing: it finds Lampion on a PC in the same network
+//! Rondo for Android. The app does one thing: it finds Rondo on a PC in the same network
 //! (QR code, or search plus a six-digit code), remembers the address and then shows the PC's
 //! interface in its WebView.
 //!
@@ -121,7 +121,7 @@ async fn open_saved(app: AppHandle) -> Result<String, Fail> {
     Ok(link.open_url())
 }
 
-/// Looks for Lampion in the network for about two seconds.
+/// Looks for Rondo in the network for about two seconds.
 #[tauri::command]
 async fn discover() -> Vec<Found> {
     tauri::async_runtime::spawn_blocking(|| net::discover(Duration::from_millis(2000))).await.unwrap_or_default()
@@ -180,5 +180,5 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running Lampion");
+        .expect("error while running Rondo");
 }

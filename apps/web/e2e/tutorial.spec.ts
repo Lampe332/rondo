@@ -35,7 +35,7 @@ test("Neue Daten: die Einführung kommt von selbst, mit Sprache, Logo und GitHub
   await expect.poll(tourStep).toBe("welcome");
   await open("/");
   await expect(tour(page)).toBeVisible();
-  await expect(heading(page)).toHaveText("Lampion");
+  await expect(heading(page)).toHaveText("Rondo");
   await expect(tour(page).locator("svg.tu-mark")).toBeVisible();
   await expect(tour(page).getByRole("radio")).toHaveCount(4);
   await expect(tour(page).getByRole("radio", { name: "Deutsch" })).toBeChecked();
@@ -162,7 +162,7 @@ test("Erneut starten in Einstellungen → Allgemein (und am PC mit Strg+K)", asy
   const row = page.locator('[data-spot="tutorial"]');
   await expect(row).toContainText("Einführung");
   await row.getByRole("button", { name: "Neu starten" }).click();
-  await expect(heading(page)).toHaveText("Lampion");
+  await expect(heading(page)).toHaveText("Rondo");
   await expect.poll(tourStep).toBe("welcome");
   await tour(page).getByRole("button", { name: "Später" }).click();
   await expect(tour(page)).toHaveCount(0);
@@ -170,7 +170,7 @@ test("Erneut starten in Einstellungen → Allgemein (und am PC mit Strg+K)", asy
     await page.keyboard.press("Control+k");
     await page.keyboard.type("Einführung neu");
     await page.getByRole("option", { name: /Einführung neu starten/ }).first().click();
-    await expect(heading(page)).toHaveText("Lampion");
+    await expect(heading(page)).toHaveText("Rondo");
     await tour(page).getByRole("button", { name: "Später" }).click();
   }
   await expect.poll(tourStep).toBe("done");

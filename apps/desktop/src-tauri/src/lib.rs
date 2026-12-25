@@ -70,7 +70,7 @@ pub fn run() {
         .setup(move |app| {
             // Built hidden: `Keeper::restore` places it as remembered, then shows it in front.
             let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
-                .title("Lampion")
+                .title("Rondo")
                 .inner_size(1200.0, 820.0)
                 .center()
                 .visible(false)

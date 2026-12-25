@@ -239,12 +239,9 @@ function Welcome() {
   };
   return (
     <div className="tu-welcome">
-      <div className="tu-lamp" aria-hidden="true">
-        <span className="tu-glow" />
-        <BrandMark className="tu-mark" />
-      </div>
+      <BrandMark className="tu-mark" />
       <h2 className="tu-word" id="tu-title">
-        Lampion
+        Rondo
       </h2>
       <p className="tu-lead" id="tu-lead">
         {t("tutorial.welcome.lead")}

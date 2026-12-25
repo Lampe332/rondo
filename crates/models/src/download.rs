@@ -72,7 +72,7 @@ impl Retry {
 pub fn http_client() -> Client {
     Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .user_agent(concat!("Lampion/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Rondo/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(20))
         .read_timeout(READ_TIMEOUT)
         .build()

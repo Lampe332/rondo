@@ -386,7 +386,7 @@ impl Job {
         let dir = match &self.spool {
             Some(dir) => dir.clone(),
             None => {
-                let dir = std::env::temp_dir().join(format!("lampion-import-{}", Alphanumeric.sample_string(&mut rand::rng(), 12)));
+                let dir = std::env::temp_dir().join(format!("rondo-import-{}", Alphanumeric.sample_string(&mut rand::rng(), 12)));
                 std::fs::create_dir_all(&dir)?;
                 self.spool = Some(dir.clone());
                 dir

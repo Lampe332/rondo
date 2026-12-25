@@ -10,6 +10,14 @@ export const test = base.extend<Options & { open: (hash: string) => Promise<void
   open: async ({ page, theme }, use) => {
     await setTheme(theme);
     await use(async (hash: string) => {
+      // On a phone a window that just closed still takes its step out of the history (phone/back.ts);
+      // a page opened in that moment would be cut off.
+      await page
+        .waitForFunction(() => {
+          const open = document.querySelectorAll('[role="menu"], dialog[open]:not(.ph-sheet, .tu), .cc.open, .cv-panel, .find-bar').length;
+          return (history.state?.phStep ?? 0) <= open;
+        }, null, { timeout: 2_000 })
+        .catch(() => {});
       await page.goto(`/?token=${token}#${hash.replace(/^#/, "")}`);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);

@@ -185,7 +185,7 @@ export function Sidebar({ library, here, status, onSearch, modelLoad = null, per
     <aside className="side side-tidy">
       <a className="brand" href="#/">
         <BrandMark className="brand-mark" />
-        <b>Lampion</b>
+        <b>Rondo</b>
       </a>
       <button type="button" className="side-search" onClick={onSearch} aria-label={t("shell.nav.searchLabelKey")} aria-keyshortcuts="Control+K">
         <Icon name="search" small />

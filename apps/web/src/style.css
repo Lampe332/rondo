@@ -1,4 +1,4 @@
-/* Lampion. A shelf of characters and their stories, read at night.
+/* Rondo. A shelf of characters and their stories, read at night.
    - Warm near-black ground; depth by lightness only. Shadows only on what floats (toast, the
      "to the end" button). No gradients, no glass, no glow.
    - Two voices with one job each: the system sans for every control, a reading serif for names,
@@ -34,17 +34,12 @@
   --accent: #a78bfa;
   --accent-dim: #4c3d78;
   --accent-tint: #1c1630;
-  /* The Lampion mark (BrandMark) keeps the app icon's own colours, so the other themes take them from
-     here: the petrol tile, the lantern's paper from pale gold at the light to red-orange at its rim
-     (the --mark-flame-* tones), its cap and its rings. */
-  --mark-tile-top: #1b4a52;
-  --mark-tile-bottom: #0b222c;
-  --mark-flame-core: #ffe08a;
-  --mark-flame-body: #ffb347;
-  --mark-flame-edge: #f9822f;
-  --mark-flame-tip: #e4532a;
-  --mark-cap: #ffeec8;
-  --mark-rib: #c9480d;
+  /* The mark (BrandMark): its tile from top to bottom, its ring from light to dark. Every theme sets
+     all four in its own hue; Smaragd has the app icon's own green. */
+  --mark-tile-top: #3b2f60;
+  --mark-tile-bottom: #201933;
+  --mark-ring-light: #f1edfd;
+  --mark-ring-dark: #b7a5ee;
   --primary-bg: #ececee;
   --primary-hover: #f7f7f8;
   --primary-ink: #09090b;
@@ -95,6 +90,10 @@
   --focus-line: #8f857a;
   --focus-glow: rgba(239, 228, 210, .09);
   --accent: #e3a857;
+  --mark-tile-top: #744d1b;
+  --mark-tile-bottom: #3e290f;
+  --mark-ring-light: #fdf6ed;
+  --mark-ring-dark: #eecea5;
   --accent-dim: #6b5131;
   --accent-tint: #2a2117;
   --primary-bg: #ebe9e5; /* bone, not cream */
@@ -125,6 +124,10 @@
   --focus-line: #6b7894;
   --focus-glow: rgba(122, 162, 247, .12);
   --accent: #7aa2f7;
+  --mark-tile-top: #223a6d;
+  --mark-tile-bottom: #121f3a;
+  --mark-ring-light: #edf2fd;
+  --mark-ring-dark: #a5bcee;
   --accent-dim: #34466e;
   --accent-tint: #172036;
   --primary-bg: #e6e9f0;
@@ -155,6 +158,10 @@
   --focus-line: #6a7f74;
   --focus-glow: rgba(95, 208, 160, .1);
   --accent: #5fd0a0;
+  --mark-tile-top: #1d5f4e;
+  --mark-tile-bottom: #0e372e;
+  --mark-ring-light: #e8fbf0;
+  --mark-ring-dark: #a4e2c4;
   --accent-dim: #2b5a46;
   --accent-tint: #12241c;
   --primary-bg: #e6ece8;
@@ -183,6 +190,10 @@
   --focus-line: #8a7282;
   --focus-glow: rgba(224, 120, 156, .1);
   --accent: #e0789c;
+  --mark-tile-top: #6b243a;
+  --mark-tile-bottom: #39131f;
+  --mark-ring-light: #fdedf2;
+  --mark-ring-dark: #eea5bc;
   --accent-dim: #6b3248;
   --accent-tint: #2a1520;
   --primary-bg: #f0e8ec;
@@ -212,6 +223,10 @@
   --focus-line: #8c7f6d;
   --focus-glow: rgba(181, 101, 29, .14);
   --accent: #9a5518;
+  --mark-tile-top: #6d4522;
+  --mark-tile-bottom: #3a2512;
+  --mark-ring-light: #fdf4ed;
+  --mark-ring-dark: #eec7a5;
   --accent-dim: #e6c9a6;
   --accent-tint: #f3e6d4;
   --primary-bg: #221d17;
@@ -311,11 +326,6 @@ kbd { font: 500 12px/1 var(--font); padding: 3px 6px; border-radius: 5px; backgr
 .side { border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 18px 12px 12px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .brand { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; margin-bottom: 22px; border-radius: 10px; }
 .brand-mark { width: 26px; height: 26px; flex: none; }
-/* The lantern of the mark swings from its cap (BrandMark; same loop as the Android start page's logo);
-   the tile stays still. Transform only. */
-.mark-sway { transform-box: fill-box; transform-origin: 50% 0; animation: mark-sway 5s ease-in-out infinite; }
-@keyframes mark-sway { 0%, 100% { transform: rotate(-1.8deg); } 50% { transform: rotate(1.8deg); } }
-@media (prefers-reduced-motion: reduce) { .mark-sway { animation: none; } }
 .brand b { font: 400 20px/1 var(--display); letter-spacing: -0.01em; }
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav a { display: flex; align-items: center; gap: 11px; height: 38px; padding: 0 10px; border-radius: 10px; color: var(--muted); font-weight: 500; transition: background-color .15s, color .15s; }
