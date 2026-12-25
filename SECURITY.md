@@ -4,7 +4,7 @@
 
 Please don't open a public issue for a vulnerability. Report it privately through GitHub instead:
 **Security → Report a vulnerability** in this repository
-([direct link](https://github.com/Lampe332/lorelamp/security/advisories/new)).
+([direct link](https://github.com/Lampe332/rondo/security/advisories/new)).
 
 Say what an attacker can do, under which conditions (same PC, same Wi-Fi, a web page in the browser, a
 crafted character card or link, a chat text), and how to reproduce it. I'll answer there and credit

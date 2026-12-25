@@ -10,4 +10,4 @@
 - [ ] New interface text is in all four dictionaries (`apps/web/src/i18n/dict/`)
 - [ ] Nothing private in the diff: no user or model paths, chats or own character cards; screenshots and fixtures are safe for work
 
-See [CONTRIBUTING.md](https://github.com/Lampe332/lorelamp/blob/main/CONTRIBUTING.md) for the rules.
+See [CONTRIBUTING.md](https://github.com/Lampe332/rondo/blob/main/CONTRIBUTING.md) for the rules.

@@ -186,7 +186,7 @@ async fn chub_link_imports_card_with_picture() {
     assert_eq!(seen.len(), 2, "{seen:?}");
     assert!(seen[0].starts_with("/api/characters/rp-app/mara-voss-0001?full=true Rondo/"), "{seen:?}");
     assert!(seen[1].starts_with("/avatars/rp-app/mara-voss-0001/chara_card_v2.png? Rondo/"), "{seen:?}");
-    assert!(seen.iter().all(|l| l.ends_with("(+https://github.com/Lampe332/lorelamp)")));
+    assert!(seen.iter().all(|l| l.ends_with("(+https://github.com/Lampe332/rondo)")));
 
     // The same link again is a duplicate (same import path as files).
     let (_, again) = s.link("https://www.characterhub.org/characters/rp-app/mara-voss-0001").await;

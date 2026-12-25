@@ -40,7 +40,7 @@ test("Neue Daten: die Einführung kommt von selbst, mit Sprache, Logo und GitHub
   await expect(tour(page).getByRole("radio")).toHaveCount(4);
   await expect(tour(page).getByRole("radio", { name: "Deutsch" })).toBeChecked();
   await expect(tour(page)).toContainText("Gemacht von Lampe");
-  await expect(tour(page).getByRole("link", { name: "Quellcode auf GitHub" })).toHaveAttribute("href", "https://github.com/Lampe332/lorelamp");
+  await expect(tour(page).getByRole("link", { name: "Quellcode auf GitHub" })).toHaveAttribute("href", "https://github.com/Lampe332/rondo");
   // Nothing behind it takes a click or the focus while it is open.
   await expect(page.locator(".tu-start")).toBeFocused();
 });

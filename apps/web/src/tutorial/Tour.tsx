@@ -20,7 +20,7 @@ import "./tutorial.css";
 const engineSetup = import("../hub/EngineSetup");
 const EngineSetup = lazy(() => engineSetup.then((m) => ({ default: m.EngineSetup })));
 
-const REPO = "https://github.com/Lampe332/lorelamp";
+const REPO = "https://github.com/Lampe332/rondo";
 /** The steps after the welcome, counted as "Schritt n von 4". */
 const TASKS = STEPS.slice(1);
 

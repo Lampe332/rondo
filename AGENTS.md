@@ -6,7 +6,7 @@ The full architecture and the project rules live in [CLAUDE.md](CLAUDE.md). Read
 
 ## Repository
 
-- GitHub: `Lampe332/lorelamp`, public, AGPL-3.0, default branch `main`.
+- GitHub: `Lampe332/rondo`, public, AGPL-3.0, default branch `main`.
 - Never push, create a release or change the repository settings without the owner's explicit go right before it. Commit only when asked.
 - Run the private grep from `docs/releasing.md` (step 5) before every push, as a command of its own.
 - Release files (root folders `release-*/`, `target/release-assets/`) are never committed. The ignore rule is `/release-*/`; without the leading slash it would also hide `docs/release-notes/`. They go into the GitHub release as assets.
@@ -31,7 +31,7 @@ Whenever preparing or publishing an app update to this repository, write its Git
 - For a breaking change, keep the appropriate change marker and add `BREAKING:` (for example `🏗️ BREAKING:` for an incompatible removal). Use `📝 BREAKING:` for a separate migration/action notice. Explain what users must do.
 - Split changes with different meanings into separate bullets rather than assigning an arbitrary emoji to a mixed entry. Before publishing, check that every bullet's emoji matches its actual change; do not force unused categories into the release.
 - Use indented sub-bullets only when a larger change needs useful details.
-- Add `[#123](https://github.com/Lampe332/lorelamp/issues/123)` or the corresponding `/pull/123` link only when it is real and relevant. Omit links when none exist; never invent issue numbers.
+- Add `[#123](https://github.com/Lampe332/rondo/issues/123)` or the corresponding `/pull/123` link only when it is real and relevant. Omit links when none exist; never invent issue numbers.
 - Release notes of llama.cpp or other upstream projects are not this app's changelog. Mention an upstream change only when it was actually integrated and users notice it in this release.
 - Avoid raw commit lists, internal testing logs, unsupported claims, and generic filler. Preserve uncertainty when a fix is only a potential fix.
 - When updating `CHANGELOG.md`, use the same English bullet style for new entries under the version heading. Keep historical entries intact.
