@@ -47,6 +47,10 @@ try {
     Invoke-Step 'web build' { npm run build }
 } finally { Pop-Location }
 
+# The compiler writes source paths into the EXE (for panic messages); without this they would show
+# the builder's user name.
+$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$repo=rondo" + [char]0x1f + "--remap-path-prefix=$env:USERPROFILE=~"
+
 # 4. Release EXE + NSIS installer (bundle targets come from tauri.conf.json).
 Push-Location (Join-Path $repo 'apps\desktop')
 try {
@@ -57,6 +61,9 @@ try {
 $setup = Join-Path $repo "target\release\bundle\nsis\${product}_${version}_x64-setup.exe"
 if (-not (Test-Path $setup)) { throw "Installer not found: $setup" }
 if (-not (Test-Path $exe)) { throw "EXE not found: $exe" }
+if ([Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($exe)) -match [regex]::Escape((Split-Path -Leaf $env:USERPROFILE) + '\')) {
+    throw "$exe still contains a path with your user name."
+}
 
 # 5. Copy under the release names and write the checksums.
 $assets = [ordered]@{
