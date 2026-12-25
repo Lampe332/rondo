@@ -91,6 +91,14 @@ export function BookEditor({ book, saved, draft, onDraft, characters, probe, onP
     });
   };
 
+  // Saving takes its bar away: the focus goes to the book's name instead of getting lost.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const wasDirty = useRef(false);
+  useEffect(() => {
+    if (wasDirty.current && !dirty && document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
+    wasDirty.current = dirty;
+  }, [dirty]);
+
   const save = async () => {
     const entries = v.entries.filter((e) => !isBlank(e)).map((e) => ({ ...e, title: e.title.trim() }));
     const body: BookDraft = { ...v, name: v.name.trim() || t("lore.unnamed"), description: v.description.trim(), entries };
@@ -155,7 +163,7 @@ export function BookEditor({ book, saved, draft, onDraft, characters, probe, onP
       }}
     >
       <div className="pe-title">
-        <h2>{v.name.trim() || t("lore.unnamed")}</h2>
+        <h2 ref={heading} tabIndex={-1}>{v.name.trim() || t("lore.unnamed")}</h2>
         {book && (
           <button type="button" className="btn sm" disabled={dirty} title={dirty ? t("lore.export.first") : t("lore.export.title")} onClick={() => void exportBook()}>
             <Icon name="download" small />

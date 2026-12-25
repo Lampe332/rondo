@@ -3,6 +3,7 @@
 
 .lb { position: relative; }
 .chat-main.lb:has(.lb-start) { --page-max: var(--page-narrow); }
+@media (min-width: 768px) { .lb .chat-head .t > span { white-space: normal; } }
 .lb-list { display: grid; gap: 2px; }
 .lb-cardpick { margin-top: 18px; padding: 0 10px; }
 .lb-cardpick .field-label { font-size: 13px; color: var(--muted); }

@@ -19,6 +19,8 @@ export function MemberBar({ g, blocked, onManage }: { g: GroupChat; blocked: boo
     if (b.left < a.left || b.right > a.right) box.scrollBy({ left: b.left - a.left - 24 });
   }, [writing]);
 
+  // Out of use they keep the focus: whoever tapped with the keyboard stays where they were.
+  const still = blocked || writing !== null;
   const name = (id: number) => g.cast.get(id)?.name ?? "";
   const status =
     writing !== null
@@ -44,10 +46,10 @@ export function MemberBar({ g, blocked, onManage }: { g: GroupChat; blocked: boo
                 <button
                   type="button"
                   className="gr-say"
-                  disabled={blocked || writing !== null}
-                  onClick={() => g.tap(m.id)}
+                  aria-disabled={still || undefined}
+                  onClick={() => !still && g.tap(m.id)}
                   aria-label={writes ? t("group.bar.writes", { name: m.name }) : place >= 0 ? t("group.bar.waits", { name: m.name, n: place + 1 }) : t("group.say", { name: m.name })}
-                  title={blocked || writing !== null ? undefined : t("group.say", { name: m.name })}
+                  title={still ? undefined : t("group.say", { name: m.name })}
                   data-log-label="Figur spricht jetzt"
                 >
                   <Portrait who={m} className="av" />
@@ -65,7 +67,7 @@ export function MemberBar({ g, blocked, onManage }: { g: GroupChat; blocked: boo
                     </span>
                   )}
                 </button>
-                <button type="button" className="gr-mute" aria-pressed={m.muted} disabled={g.saving} onClick={() => g.mute(m.id)} aria-label={t("group.mute", { name: m.name })} title={m.muted ? t("group.mute.off") : t("group.mute.on")}>
+                <button type="button" className="gr-mute" aria-pressed={m.muted} aria-disabled={g.saving || undefined} onClick={() => !g.saving && g.mute(m.id)} aria-label={t("group.mute", { name: m.name })} title={m.muted ? t("group.mute.off") : t("group.mute.on")}>
                   <Icon name={m.muted ? "mute" : "voice"} small />
                 </button>
               </span>

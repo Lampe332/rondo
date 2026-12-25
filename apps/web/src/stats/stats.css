@@ -8,7 +8,7 @@
 .st-totals > div:first-child { padding-left: 0; border-left: 0; }
 .st-totals dt { color: var(--muted); font-size: 13px; }
 .st-totals dd { margin: 0; display: grid; gap: 2px; }
-.st-totals b { font: 400 32px/1.25 var(--display); letter-spacing: -0.01em; }
+.st-totals b { font: 400 32px/1.25 var(--display); letter-spacing: -0.01em; font-variant-numeric: lining-nums; }
 .st-totals dd span { color: var(--faint); font-size: 13px; line-height: 1.4; }
 
 .st-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; align-items: stretch; }

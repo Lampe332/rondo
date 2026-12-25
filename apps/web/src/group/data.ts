@@ -8,6 +8,8 @@ import { t } from "../i18n";
 
 export const GROUP_MIN = 2;
 export const GROUP_MAX = 8;
+/** Longest name of a chat the server takes. */
+export const TITLE_MAX = 80;
 
 /** What a portrait needs to know about a figure. */
 export type Face = Pick<CharInfo, "id" | "name" | "has_avatar" | "avatar_rev" | "avatar_pos">;

@@ -685,6 +685,11 @@ export function Chat({ chat, characters = NOBODY, onRename, personas, activePers
     if (!el || !inner) return;
     const ro = new ResizeObserver(() => {
       if (pinned.current) el.scrollTop = el.scrollHeight;
+      // Less text than before (rewound): the reader can be at the end without having scrolled.
+      else if (!win.revealing() && el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END) {
+        pinned.current = true;
+        setAtEnd(true);
+      }
     });
     ro.observe(inner);
     ro.observe(el);
@@ -701,6 +706,13 @@ export function Chat({ chat, characters = NOBODY, onRename, personas, activePers
     if (!coarsePointer) input.current?.focus();
   }, [chatId]);
   useDraftBack(chatId, setText);
+  // An edit or a note that closes takes the focused button with it: go on in the message field.
+  const typing = edit !== null || remember.text !== null;
+  const wasTyping = useRef(false);
+  useEffect(() => {
+    if (wasTyping.current && !typing && !coarsePointer && document.activeElement === document.body) input.current?.focus({ preventScroll: true });
+    wasTyping.current = typing;
+  }, [typing]);
 
   // Escape stops the answer being written, unless a menu, a window or an edit needs it first.
   const writing = chat?.generating != null;
@@ -1173,7 +1185,10 @@ export function Chat({ chat, characters = NOBODY, onRename, personas, activePers
               <span aria-hidden="true">*</span>
             </button>
             {writingHere ? (
-              <button type="button" className="send stop" onClick={onStop} aria-label={t("chat.stop")} title={t("chat.stop.title")}>
+              <button type="button" className="send stop" onClick={() => {
+                onStop();
+                if (!coarsePointer) input.current?.focus({ preventScroll: true });
+              }} aria-label={t("chat.stop")} title={t("chat.stop.title")}>
                 <Icon name="stop" />
               </button>
             ) : (

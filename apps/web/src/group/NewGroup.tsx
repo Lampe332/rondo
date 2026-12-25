@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Group, Library } from "../api";
 import { t } from "../i18n";
 import { Icon } from "../ui";
-import { createGroup, GROUP_MAX, GROUP_MIN, groupError, nameList } from "./data";
+import { createGroup, GROUP_MAX, GROUP_MIN, groupError, nameList, TITLE_MAX } from "./data";
 import { ModeChoice, moved, Picker, SeatList } from "./Members";
 import "./group.css";
 
@@ -70,7 +70,7 @@ export function NewGroup({ library, ids }: { library: Library | null; ids: numbe
             <ModeChoice mode={mode} onMode={setMode} />
             <label className="field">
               <span className="field-label">{t("group.name")}</span>
-              <input className="input" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder={seats.length > 0 ? nameList(seats.map((s) => s.name)) : t("group.name.hint")} />
+              <input className="input" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} placeholder={seats.length > 0 ? nameList(seats.map((s) => s.name)) : t("group.name.hint")} />
             </label>
             <label className="gr-check">
               <input type="checkbox" checked={greet} onChange={(e) => setGreet(e.target.checked)} />

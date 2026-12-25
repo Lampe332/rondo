@@ -217,7 +217,10 @@ function Facts({ chatId, name, facts, reload }: { chatId: number; name: string |
     field.current?.focus({ preventScroll: true });
   };
   const back = async () => {
-    if (gone && (await run(addFact(chatId, gone.text)))) setGone(null);
+    if (gone && (await run(addFact(chatId, gone.text)))) {
+      setGone(null);
+      field.current?.focus({ preventScroll: true });
+    }
   };
 
   return (
@@ -258,6 +261,14 @@ function Facts({ chatId, name, facts, reload }: { chatId: number; name: string |
 
 function FactRow({ f, onChange, onDelete }: { f: Fact; onChange: (text: string) => Promise<boolean>; onDelete: () => void }) {
   const [draft, setDraft] = useState<string | null>(null);
+  // Done with the text, the focus goes back to the button that opened it.
+  const pencil = useRef<HTMLButtonElement>(null);
+  const editing = draft !== null;
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (wasEditing.current && !editing) pencil.current?.focus({ preventScroll: true });
+    wasEditing.current = editing;
+  }, [editing]);
   const save = async () => {
     const next = draft?.trim() ?? "";
     if (!next || next === f.text || (await onChange(next))) setDraft(null);
@@ -296,7 +307,7 @@ function FactRow({ f, onChange, onDelete }: { f: Fact; onChange: (text: string) 
   return (
     <li className="mm-fact">
       <span className="mm-fact-text">{f.text}</span>
-      <button type="button" className="icon-btn" onClick={() => setDraft(f.text)} aria-label={t("memory.facts.changeThis", { text: f.text })} title={t("memory.edit")}>
+      <button ref={pencil} type="button" className="icon-btn" onClick={() => setDraft(f.text)} aria-label={t("memory.facts.changeThis", { text: f.text })} title={t("memory.edit")}>
         <Icon name="pencil" small />
       </button>
       <button type="button" className="icon-btn" onClick={onDelete} aria-label={t("memory.facts.deleteThis", { text: f.text })} title={t("memory.facts.delete")}>
