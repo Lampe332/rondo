@@ -12,11 +12,17 @@
 - 🎉 Statistics: messages, words, days played, your most played characters, times of day and the speed of your models
 - ⚡️ Chat: memory, lore, look and reading aloud share one panel with tabs instead of four buttons. "Remember", "Branch" and "Rewind" moved behind "…" on a message
 - ⚡️ Menu and start page: a clearer sidebar, group chats on the start page, and less clutter on small screens
+- ⚡️ Look: aligned page edges, better contrast in the light theme, and long names and tabs are no longer cut off
 - 🦺 Text you typed is no longer lost when a message is refused, the connection drops or you switch chats
 - 🦺 Errors say what happened and what to do: the model's port is taken, no model is set up, the model does not start, the disk is full
 - 🦺 Restoring a deleted character brings its pictures back
 - 🦺 Quick actions: pressing Enter right after Ctrl+K is no longer lost while the window is still loading
 - 🦺 Group chats: a character with a rank in front of the name, like "Captain Ilse Brandt", now answers to the first name as well
+- 🦺 Phone and tablet: the back key closes the open window, menu or chat panel instead of leaving the page
+- 🦺 Phone and tablet: "Save" stays in view while you edit a long message, and small buttons are easier to hit
+- 🦺 Start page: no red dot and no "Model is loading" for the first second when no model is set up
+- 🦺 Group chats and lorebooks: the keyboard focus no longer gets lost after an action, and a group name that is too long can no longer be typed
+- 🦺 Messages at the edge of the screen no longer cover the save and delete buttons
 
 ## 0.2.0 — 20.11.2026
 
