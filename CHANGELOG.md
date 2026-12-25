@@ -12,9 +12,11 @@
 - 🎉 Statistics: messages, words, days played, your most played characters, times of day and the speed of your models
 - ⚡️ Chat: memory, lore, look and reading aloud share one panel with tabs instead of four buttons. "Remember", "Branch" and "Rewind" moved behind "…" on a message
 - ⚡️ Menu and start page: a clearer sidebar, group chats on the start page, and less clutter on small screens
-- 🐛 Text you typed is no longer lost when a message is refused, the connection drops or you switch chats
-- 🐛 Errors say what happened and what to do: the model's port is taken, no model is set up, the model does not start, the disk is full
-- 🐛 Restoring a deleted character brings its pictures back
+- 🦺 Text you typed is no longer lost when a message is refused, the connection drops or you switch chats
+- 🦺 Errors say what happened and what to do: the model's port is taken, no model is set up, the model does not start, the disk is full
+- 🦺 Restoring a deleted character brings its pictures back
+- 🦺 Quick actions: pressing Enter right after Ctrl+K is no longer lost while the window is still loading
+- 🦺 Group chats: a character with a rank in front of the name, like "Captain Ilse Brandt", now answers to the first name as well
 
 ## 0.2.0 — 20.11.2026
 
