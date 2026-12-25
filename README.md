@@ -28,11 +28,11 @@ Rondo is a roleplay and character chat app for Windows. You bring character card
 It is a young project with one maintainer and still a beta. What changed in each version is listed in the [changelog](CHANGELOG.md).
 
 <p align="center">
-  <img src="docs/images/readme/desktop-635aa5b0.webp" alt="Two desktop screens. Left: the home screen with the last story up front and six character portraits below. Right: a chat with a botanist on a space station in messenger layout, her portrait large beside the chat." width="100%">
+  <img src="docs/images/readme/desktop-94a26756.webp" alt="Two desktop screens. Left: the home screen with the last story up front and six character portraits below. Right: a chat with a botanist on a space station in messenger layout, her portrait large beside the chat." width="100%">
 </p>
 
 <p align="center">
-  <img src="docs/images/readme/devices-40ff3d43.webp" alt="Rondo on a tablet, with the character and her chats beside the story, and on two phones: the same chat, and the character library with search and stars." width="100%">
+  <img src="docs/images/readme/devices-66e335f9.webp" alt="Rondo on a tablet, with the character and her chats beside the story, and on two phones: the same chat, and the character library with search and stars." width="100%">
 </p>
 
 <p align="center"><sub>All characters in these pictures are invented for the demo. Every reply you see was written by a small model running on a CPU.</sub></p>
@@ -70,16 +70,16 @@ It is a young project with one maintainer and still a beta. What changed in each
 <summary>More screenshots</summary>
 <br>
 <p align="center">
-  <img src="docs/images/readme/languages-25c1a551.webp" alt="The home screen on a phone in English, German, Spanish and Russian." width="100%">
+  <img src="docs/images/readme/languages-7ab1505d.webp" alt="The home screen on a phone in English, German, Spanish and Russian." width="100%">
 </p>
 <p align="center">
-  <img src="docs/images/readme/start-117a643f.webp" alt="Left: the welcome tour on the first start with the four languages to pick from. Right: the card builder with fields the local model drafted for a retired cartographer, and the preview of her first message." width="100%">
+  <img src="docs/images/readme/start-d3be99c6.webp" alt="Left: the welcome tour on the first start with the four languages to pick from. Right: the card builder with fields the local model drafted for a retired cartographer, and the preview of her first message." width="100%">
 </p>
 <p align="center">
-  <img src="docs/images/readme/look-47b7daa4.webp" alt="Left: the appearance panel of a chat with an airship captain in the light Paper theme, with the 16 ready-made backgrounds. Right: the character library with portraits, tag filters and sorting." width="100%">
+  <img src="docs/images/readme/look-fd7b66e1.webp" alt="Left: the appearance panel of a chat with an airship captain in the light Paper theme, with the 16 ready-made backgrounds. Right: the character library with portraits, tag filters and sorting." width="100%">
 </p>
 <p align="center">
-  <img src="docs/images/readme/models-2b434432.webp" alt="Left: model suggestions for a simulated PC with a 12 GB graphics card, ranked for the sentence typed into the purpose field. Right: the card builder's preview with the library card, the first message and the token estimate." width="100%">
+  <img src="docs/images/readme/models-ebc56f3c.webp" alt="Left: model suggestions for a simulated PC with a 12 GB graphics card, ranked for the sentence typed into the purpose field. Right: the card builder's preview with the library card, the first message and the token estimate." width="100%">
 </p>
 </details>
 
